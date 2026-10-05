@@ -249,3 +249,19 @@ def ai_triage(service: str | None = None, allow_code: bool = False, limit: int =
               redo: bool = False):
     from .ai import triage
     return _ai(triage.run, _con(), _target_or_404(service), service, allow_code, limit, redo)
+
+
+# ── 24시간 AI 로그인 공격 방어 훈련 ─────────────────────────────────────
+from . import login_drill
+from typing import Literal
+
+@app.post("/integration/drill")
+def run_drill(kind: Literal["distributed_grazing", "ip_spray", "canary", "cross_service", "suspicious_success"] = "distributed_grazing",
+              service: str = "EMSv3"):
+    """훈련 이벤트를 기록하고, 실시간 방어 데몬이 탐지·조치하는 과정을 관제판에서 볼 수 있습니다."""
+    try:
+        run_result = login_drill.run(kind, service)
+        check_result = login_drill.check(kind, run_result["started"], run_result["ips"], run_result["accounts"])
+        return {"ok": True, "run": run_result, "detection": check_result}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
