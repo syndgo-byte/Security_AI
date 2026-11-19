@@ -22,6 +22,13 @@ PLACEHOLDER_RX = re.compile(r"^(|x+|\*+|changeme|change_me|your[_-].*|<.*>|\$\{.
 TEXT_SUFFIXES = (".py", ".js", ".jsx", ".ts", ".tsx", ".json", ".yaml", ".yml", ".toml", ".ini", ".cfg",
                  ".env", ".txt", ".md", ".html", ".sh", ".ps1", ".bat", ".pem", ".key", ".conf")
 
+WEB_SUFFIXES = (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svelte", ".html")
+# const apiKey = "...", password: '...', "client_secret": "..." — 프론트 코드는 그대로 브라우저로 내려간다
+JS_ASSIGN_RX = re.compile(r"""(?P<name>["']?[\w$]*(?:passw(?:or)?d|pwd|secret|api_?key|apikey|access_?key|private_?key|token|client_?secret)[\w$]*["']?)"""
+                          r"""\s*[:=]\s*(?P<q>["'`])(?P<value>[^"'`\s]{6,})(?P=q)""", re.I)
+PUBLIC_ENV_RX = re.compile(r"^\s*(?:export\s+)?((?:VITE|NEXT_PUBLIC|REACT_APP|PUBLIC|NUXT_PUBLIC|EXPO_PUBLIC)_\w+)\s*=\s*(.*)$")
+BUNDLE_DIRS = ("dist", "build", ".next", "out")
+
 
 def mask(value: str) -> str:
     return value[:4] + "****" if len(value) > 4 else "****"
@@ -96,6 +103,69 @@ def _env_files(service: str, root: Path) -> list[Finding]:
     return out
 
 
+def _looks_real(name: str, value: str) -> bool:
+    """변수명·URL·환경변수 참조·i18n 문구·타입명이 아닌, 실제 값처럼 보이는 것만."""
+    n = name.strip("\"'").lower()
+    if n.endswith(("url", "uri", "endpoint", "path", "header", "name", "type", "label", "field", "key_name", "placeholder")):
+        return False
+    if PLACEHOLDER_RX.match(value) or re.match(r"^(https?://|/|\.|#|\$|\{|process\.env|import\.meta)", value):
+        return False
+    if re.fullmatch(r"[a-z]+(?:[_.-][a-z]+)*", value) or re.fullmatch(r"[A-Z_]+", value):   # 'password', 'access_token', 'API_KEY'
+        return False
+    return True
+
+
+def _js_assignments(service: str, path: Path, rel: str, lines: list[str]) -> list[Finding]:
+    out = []
+    for i, line in enumerate(lines, 1):
+        for m in JS_ASSIGN_RX.finditer(line):
+            name, value = m.group("name"), m.group("value")
+            if _looks_real(name, value):
+                out.append(Finding(service, "secrets", "SECRET-HARDCODED-WEB", "high", f"프론트 코드에 비밀값 ({name.strip(chr(34) + chr(39))})",
+                                   rel, i, "웹 코드는 빌드 후 브라우저로 그대로 내려가 누구나 볼 수 있습니다. 값을 교체하고 서버(API) 쪽에서만 쓰도록 옮기세요.",
+                                   f"{name} = {mask(value)}", Fix("수동 조치: 키 교체 후 서버 측 환경변수로 이동")))
+    return out
+
+
+def _env_variants(service: str, root: Path) -> list[Finding]:
+    """.env.local · .env.production 등 — 커밋 여부와, 브라우저 번들로 들어가는 공개 접두사 변수에 비밀값이 있는지."""
+    out = []
+    for env in sorted(root.glob(".env*")) + sorted(root.glob("*/.env*")):
+        if not env.is_file() or env.name.endswith((".example", ".sample", ".template")):
+            continue
+        rel = env.relative_to(root).as_posix()
+        if rel != ".env" and _git_tracked(root, rel):
+            out.append(Finding(service, "secrets", "SECRET-ENV-TRACKED", "critical", f"{rel} 가 git 에 커밋됨", rel, 1,
+                               f"git rm --cached {rel} 로 추적을 끊고, 들어 있던 키는 모두 교체하세요 (이력에 남아 있음).",
+                               rel, Fix(f"수동 조치: git rm --cached {rel} 후 키 교체")))
+        for i, line in enumerate(read_lines(env), 1):
+            m = PUBLIC_ENV_RX.match(line)
+            value = m.group(2).strip().strip("\"'") if m else ""
+            if m and NAME_RX.search(m.group(1)) and value and not PLACEHOLDER_RX.match(value):
+                out.append(Finding(service, "secrets", "SECRET-PUBLIC-ENV", "high", f"브라우저에 공개되는 환경변수에 비밀값 ({m.group(1)})",
+                                   rel, i, "VITE_ · NEXT_PUBLIC_ 등 공개 접두사 변수는 빌드 때 JS 번들에 그대로 박힙니다. 비밀값은 서버에서만 쓰세요.",
+                                   f"{m.group(1)}={mask(value)}", Fix("수동 조치: 키 교체, 접두사 없는 서버 전용 변수로 이동")))
+    return out
+
+
+def _bundles(service: str, root: Path) -> list[Finding]:
+    """빌드 결과물(dist 등)은 실제로 서빙되는 파일 — 토큰 패턴만 본다."""
+    out = []
+    for d in BUNDLE_DIRS:
+        for bundle in [p for p in root.rglob(d) if p.is_dir() and "node_modules" not in p.parts][:5]:
+            for f in bundle.rglob("*.js"):
+                if f.stat().st_size > 5_000_000:
+                    continue
+                text = f.read_text(encoding="utf-8", errors="replace")
+                for rx, rule, sev, title in TOKEN_RULES:
+                    m = rx.search(text)
+                    if m:
+                        out.append(Finding(service, "secrets", rule, "critical", f"{title}가 빌드 결과물에 포함", f.relative_to(root).as_posix(),
+                                           text.count("\n", 0, m.start()) + 1, "배포·서빙되는 번들에 키가 박혀 있습니다. 즉시 폐기·재발급하고 다시 빌드하세요.",
+                                           mask(m.group(0)), Fix("수동 조치: 키 폐기·재발급 후 재빌드")))
+    return out
+
+
 def scan(service: str, root: Path) -> list[Finding]:
     out: list[Finding] = []
     for path, rel in iter_files(root, TEXT_SUFFIXES):
@@ -115,4 +185,6 @@ def scan(service: str, root: Path) -> list[Finding]:
                                            Fix("수동 조치: 키 폐기 후 재발급")))
         if path.suffix == ".py":
             out += _python_assignments(service, path, rel)
-    return out + _env_files(service, root)
+        elif path.suffix in WEB_SUFFIXES and not re.search(r"(^|/)(tests?|__tests__|e2e)/|\.(test|spec)\.", rel):
+            out += _js_assignments(service, path, rel, read_lines(path))
+    return out + _env_files(service, root) + _env_variants(service, root) + _bundles(service, root)

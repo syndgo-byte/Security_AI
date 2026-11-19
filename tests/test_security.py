@@ -1,3 +1,4 @@
+import subprocess
 import textwrap
 
 import pytest
@@ -134,3 +135,20 @@ def test_status_kept_on_rescan(repo):
     remediate.dismiss(con, fid, "의도된 코드")
     con = _save(repo)
     assert store.get(con, fid)["status"] == "dismissed"
+
+
+def test_secrets_web_sources(tmp_path):
+    (tmp_path / ".gitignore").write_text(".env\n")
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src/api.ts").write_text('const apiKey = "abcd1234efgh";\nconst label = "password";\n'
+                                         'const tokenUrl = "https://x/y";\nconst t = { token: "access_token" };\n')
+    (tmp_path / ".env.production").write_text("VITE_API_SECRET=zz9988yyxx77\n")
+    (tmp_path / "dist").mkdir()
+    (tmp_path / "dist/app.js").write_text('var k="ghp_' + "A" * 36 + '";')
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "-f", ".env.production"], check=True)
+    f = secrets.scan("svc", tmp_path)
+    web = [x for x in f if x.rule == "SECRET-HARDCODED-WEB"]
+    assert len(web) == 1 and web[0].line == 1 and "abcd1234efgh" not in web[0].evidence
+    assert {"SECRET-ENV-TRACKED", "SECRET-PUBLIC-ENV"} <= rules(f)
+    assert any(x.file.startswith("dist") and x.severity == "critical" for x in f)

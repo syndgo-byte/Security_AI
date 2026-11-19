@@ -7,5 +7,16 @@
   "mcp_hub": "D:/Vibe_coding/mcp_hub",
   "complaints": "D:/Vibe_coding/ops/complaints",
   "notices": "D:/Vibe_coding/ops/notices",
-  "compliance": "D:/Vibe_coding/ops/compliance"
+  "compliance": "D:/Vibe_coding/ops/compliance",
+  "payment": "D:/Vibe_coding/modules/payment",
+  "NMS": "D:/Vibe_coding/services/NMS",
+  "security": "D:/Vibe_coding/ops/security",
+  "security_response": "D:/Vibe_coding/ops/Security_Responce",
+  "ops_payments": "D:/Vibe_coding/ops/payments",
+  "ops_members": "D:/Vibe_coding/ops/members",
+  "ops_audit": "D:/Vibe_coding/ops/audit",
+  "ops_reports": "D:/Vibe_coding/ops/reports",
+  "ops_releases": "D:/Vibe_coding/ops/releases",
+  "ops_backups": "D:/Vibe_coding/ops/backups",
+  "ops_usage": "D:/Vibe_coding/ops/usage"
 }
