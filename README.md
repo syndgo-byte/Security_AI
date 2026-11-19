@@ -1,7 +1,7 @@
 # Security_AI
 AI 모델들로 CVE, 개인정보, 웹 등 취약점 수집 및 MCP 허브 연결 후 다른 서비스 전체 점검 및 딸깍 조치
 
-마지막 업데이트: 2026-10-06 07:32
+마지막 업데이트: 2026-11-19 14:50
 
 ## 구성
 - 진단 6종 (`security/scanners/`)
@@ -12,7 +12,7 @@ AI 모델들로 CVE, 개인정보, 웹 등 취약점 수집 및 MCP 허브 연�
   - `hardening` — 실행 권한 · 외부 노출 · 백도어 흔적 (root 실행, privileged, cap_add, 0.0.0.0 바인딩, raw 소켓/BPF)
   - `legal` — 「개인정보의 안전성 확보조치 기준」 기술 항목: 접속기록 보관(제8조①) · 세션 만료(제6조④) · 관리자 추가 인증(제6조②) · 비밀번호 일방향 암호화(제7조①). 정적 분석이라 '없다는 증거'일 뿐이어서 제목에 '확인 필요', 심각도 medium 이하
 - AI (`security/ai/`) — Claude · Gemini · OpenAI 중 키가 있는 모델을 **모두 동시에** 쓰고 결과를 합의로 합친다
-  - `intel` — 최신 위협 수집: CISA KEV(실제 악용 중) + NVD 최근 CVE → 서비스 의존성과 대조해 AI 가 해당하는 것만 추림 (패키지명·버전과 공개 CVE 설명만 전송)
+  - `intel` — 최신 위협 수집: CISA KEV(실제 악용 중) + NVD 최근 CVE + KISA 보호나라 보안공지(`INTEL-KISA`, 해결 버전 포함) → 서비스 의존성과 대조해 AI 가 해당하는 것만 추림 (패키지명·버전과 공개 CVE 설명만 전송)
   - `review` — AI 코드 검토: 인가 누락 · IDOR · 경로 조작 · SSRF 등 규칙으로 못 잡는 것. 모델이 짚은 줄이 실제와 다르면 버림, 한 모델만 지목하면 심각도 한 단계 낮춤
   - `triage` — 기존 결과를 모델 다수결로 실제/오탐 판정(표시만, 자동 무시 안 함), 자동 수정 없는 항목엔 AI 수정안 작성 → 승인 후 적용
   - 코드를 보내는 review · triage 는 `--allow-code`(API `allow_code=true`) 또는 `SECURITY_AI_SEND_CODE=1` 동의가 있어야 하고, 보내기 전 비밀값을 가린다
@@ -43,6 +43,11 @@ python -m security kernel monitor [--once] [--interval 60]
 ```
 
 - `audit` — 커널 버전 기준 CVE 노출 가능성 · sysctl · 위험 모듈 점검. 배포판 백포트 여부는 별도 확인
+  - 커널 CVE 는 내장 2건 + KISA 공지의 Linux Kernel 영향 버전 표 (`security/kisa.py`)
+  - `CII-U-*` — KISA 주요정보통신기반시설 Unix 항목 중 파일로 판정 가능한 것: U-01 root 원격 접속, U-05 UID 0, U-10 동일 UID, U-16·U-18 passwd/shadow 권한
+  - `THREAT-BPFDOOR-*` — KISA TR-01 BPFDoor 흔적(빈 pid/lock, sysconfig 자동 실행, BPF 매직넘버, 삭제된 /dev/shm 실행 파일, 셸 환경변수, 이름 위장). 자동 조치 없음 → 신고 안내
+  - `THREAT-ROOTKIT` — KISA TR-02 공식 점검 스크립트 경로를 `KISA_ROOTKIT_SCANNER` 로 주면 실행해 `[ALERT]` 만 읽음
+  - KISA 데이터 출처: KESE-KIT(cdppcorp/KESE-KIT, MIT) `advisories.json` 을 하루 캐시(`.backups/kisa_advisories.json`). 주소는 `KISA_ADVISORIES_URL` 로 변경
 - `harden` — 기본은 **dry-run** (변경 diff만 출력). `--apply` 때 설정을 백업하고 sysctl.d · modprobe.d 및 런타임에 적용
 - 이미 로드된 모듈은 블랙리스트에 넣지 않는다. 컨테이너 런타임이 감지되면 userns 차단은 기본 제외 (`--block-userns`로 강제 차단, `--allow-userns`로 제외)
 - `rollback` — 마지막 백업으로 설정 · 런타임 원복. `baseline` — 조치 후 상태 스냅샷 저장

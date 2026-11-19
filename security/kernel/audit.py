@@ -1,9 +1,11 @@
-"""Read-only kernel version, sysctl and module audit."""
+"""Read-only kernel version (내장 + KISA 공지 CVE), sysctl, module, CII Unix 항목, KISA 위협 대응(BPFDoor·루트킷) audit."""
 from __future__ import annotations
 
 import re
 
+from .. import kisa
 from ..findings import Finding, Fix
+from . import cii, threat
 from .host import BLACKLIST, MODPROBE_CONF, SERVICE, TARGETS, USERNS_KEY, Host, _unsupported
 
 # Introduced version, mainline fix, and stable branch fixes.
@@ -26,7 +28,7 @@ def _exposed(v, introduced, mainline, branches) -> bool:
     return not (fix is not None and v[2] >= fix)
 
 
-def audit(h: Host) -> dict:
+def audit(h: Host, kisa_cves: dict | None = None) -> dict:
     if not h.supported:
         return _unsupported()
     kver = h.kernel()
@@ -38,6 +40,12 @@ def audit(h: Host) -> dict:
             out.append(Finding(SERVICE, "kernel", f"KERN-{cve}", "high", f"{name} ({cve}) 노출 가능 — 배포판 백포트 확인 필요",
                                "proc/sys/kernel/osrelease", 0, f"커널 {kver} 는 업스트림 기준 취약 범위입니다. "
                                "배포판이 패치를 백포트했는지 확인하고 커널을 업데이트하세요.", kver, Fix("수동 조치: 커널 업데이트")))
+    for cve, e in (kisa_cves if kisa_cves is not None else kisa.kernel_cves()).items():
+        if v and cve not in CVES and kisa.kernel_exposed(v, e["ranges"]):
+            out.append(Finding(SERVICE, "kernel", f"KERN-{cve}", "high", f"{cve} 노출 가능 (KISA 보안공지) — 배포판 백포트 확인 필요",
+                               "proc/sys/kernel/osrelease", 0, f"{e['title']}\n커널 {kver} 는 KISA 공지의 영향 범위입니다. "
+                               f"배포판이 패치를 백포트했는지 확인하고 커널을 업데이트하세요.\n원문: {e['url']}", kver,
+                               Fix("수동 조치: 커널 업데이트")))
     if v and v >= (5, 1, 0) and h.sysctl("kernel.io_uring_disabled") is None:
         out.append(Finding(SERVICE, "kernel", "KERN-IOURING-NOSWITCH", "medium", "io_uring 끄는 sysctl 없음", "", 0,
                            "6.6 미만 커널이라 kernel.io_uring_disabled 가 없습니다. seccomp 로 io_uring_setup 을 막거나 커널을 올리세요.",
@@ -65,5 +73,8 @@ def audit(h: Host) -> dict:
         else:
             out.append(Finding(SERVICE, "kernel", "KERN-MOD-BLACKLIST", "low", f"미사용 위험 모듈 {mod} 미차단", MODPROBE_CONF, 0,
                                "자동 로드로 공격면이 열릴 수 있습니다.", mod, Fix("harden 으로 블랙리스트")))
-    return {"supported": True, "kernel": kver, "os": h.os_release().get("PRETTY_NAME", ""), "containers": cont,
+    out += cii.audit(h) + threat.bpfdoor(h)
+    rk, rk_status = threat.rootkit(h)
+    out += rk
+    return {"supported": True, "kernel": kver, "rootkit": rk_status, "os": h.os_release().get("PRETTY_NAME", ""), "containers": cont,
             "findings": [f.to_dict() for f in out]}

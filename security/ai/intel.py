@@ -1,4 +1,4 @@
-"""최신 위협 수집 — CISA KEV(실제 악용 중인 취약점)와 NVD 최근 공개 CVE 를 모아, 서비스 의존성과 맞는 것만 AI 가 추린다.
+"""최신 위협 수집 — CISA KEV(실제 악용 중인 취약점) · NVD 최근 공개 CVE · KISA 보호나라 보안공지를 모아, 서비스 의존성과 맞는 것만 AI 가 추린다.
 
 외부로 나가는 것은 공개 CVE 설명과 서비스의 패키지 이름 · 버전뿐이다 (코드는 보내지 않음).
 AI 키가 없으면 CPE 제품명이 정확히 일치한 것만 '미확인'으로 남긴다.
@@ -13,6 +13,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from .. import kisa
 from ..findings import Finding, Fix
 from ..scanners import deps as deps_scanner
 from . import providers
@@ -100,8 +101,11 @@ def _prompt(service: str, dep_list: list, cands: list) -> str:
 
 
 def _finding(service, v, d, detail, action) -> Finding:
-    rule = "INTEL-KEV" if v["source"] == "KEV" else "INTEL-CVE"
-    title = f"{v['id']} — {d.name}" + (" (실제 악용 중)" if v["source"] == "KEV" else " (최근 공개)")
+    rule = {"KEV": "INTEL-KEV", "KISA": "INTEL-KISA"}.get(v["source"], "INTEL-CVE")
+    title = f"{v['id']} — {d.name}" + {"KEV": " (실제 악용 중)", "KISA": " (KISA 보안공지)"}.get(v["source"], " (최근 공개)")
+    if v.get("url"):
+        detail += f"\n\n원문: {v['url']}"
+    action = action or (f"KISA 해결 버전으로 업데이트 — {v['fixed']}" if v.get("fixed") else "")
     return Finding(service, "intel", rule, v["severity"], title, d.file, d.line, detail,
                    f"{v['id']} · {d.raw.strip()}"[:200], Fix(f"수동 조치: {action}" if action else f"수동 조치: {d.name} 업그레이드"))
 
@@ -109,7 +113,7 @@ def _finding(service, v, d, detail, action) -> Finding:
 def scan(targets: dict[str, Path], service: str | None = None, days: int = 14) -> tuple[dict[str, list[Finding]], list[str]]:
     errors: list[str] = []
     feed: list[dict] = []
-    for name, fn in (("KEV", fetch_kev), ("NVD", lambda: fetch_nvd(days))):
+    for name, fn in (("KEV", fetch_kev), ("NVD", lambda: fetch_nvd(days)), ("KISA", kisa.feed)):
         try:
             feed += fn()
         except (OSError, ValueError, KeyError) as e:
@@ -141,7 +145,7 @@ def scan(targets: dict[str, Path], service: str | None = None, days: int = 14) -
         elif cands:
             for v, d, exact in cands:
                 if exact:
-                    sev = v["severity"] if v["source"] == "KEV" else max(v["severity"], "medium", key=("critical", "high", "medium", "low").index)
+                    sev = v["severity"] if v["source"] in ("KEV", "KISA") else max(v["severity"], "medium", key=("critical", "high", "medium", "low").index)
                     v = {**v, "severity": sev}
                     found.append(_finding(svc, v, d, f"{v['text'][:800]}\n\n제품명 일치만 확인 (AI 미확인, 버전 영향 범위 직접 확인)", ""))
         result[svc] = found
