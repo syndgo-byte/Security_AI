@@ -19,7 +19,22 @@ def scan_service(service: str, root: Path, offline: bool) -> list:
     out += legal.scan(service, root)
     out += deps.scan(service, root, offline=offline)
     uniq = {f.id: f for f in out}
-    return list(uniq.values())
+    return accepted(root, list(uniq.values()))
+
+
+def accepted(root: Path, findings: list) -> list:
+    """서비스 저장소의 .security-accept.json 에 사유와 함께 적힌 오탐은 뺀다. 사유 없는 항목은 무시.
+    [{"rule": "SAST-PY-SQL-DYNAMIC", "file": "app.py", "match": "own_sql", "reason": "..."}] — match 는 evidence 부분 문자열(선택)."""
+    import json
+    try:
+        rules = json.loads((root / ".security-accept.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return findings
+    rules = [r for r in rules if isinstance(r, dict) and str(r.get("reason", "")).strip() and r.get("rule")]
+    def ok(f):
+        return any(r["rule"] == f.rule and r.get("file", f.file) == f.file and str(r.get("match", "")) in f.evidence
+                   for r in rules)
+    return [f for f in findings if not ok(f)]
 
 
 def report_to_hub(service: str, escalated: list) -> None:
