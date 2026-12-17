@@ -123,6 +123,42 @@ def _python(service: str, path: Path, rel: str) -> list[Finding]:
     return out
 
 
+ROUTE_DECOS = re.compile(r"^(app|router|api|bp|blueprint)\.(get|route|api_route)$")
+WHOLE_TABLE = re.compile(r"^\s*SELECT\s+.+?\s+FROM\s+\w+\s*;?\s*(ORDER\s+BY\s+[\w\s,.]+)?;?\s*$", re.I | re.S)
+
+
+def _api(service: str, tree, lines: list[str], rel: str) -> list[Finding]:
+    """API 남용: JWT 서명 미검증, 조회 API 가 테이블 전체(WHERE · LIMIT 없음)를 돌려주는 경우."""
+    out: list[Finding] = []
+
+    def add(node, rule, sev, title, detail):
+        out.append(Finding(service, "sast", rule, sev, title, rel, node.lineno, detail,
+                           lines[node.lineno - 1].strip()[:200] if node.lineno <= len(lines) else ""))
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and call_name(node).endswith("jwt.decode"):
+            opts, algs = kwarg(node, "options"), kwarg(node, "algorithms")
+            off = isinstance(opts, ast.Dict) and any(
+                isinstance(k, ast.Constant) and k.value == "verify_signature" and isinstance(v, ast.Constant) and v.value is False
+                for k, v in zip(opts.keys, opts.values))
+            none_alg = algs is not None and "'none'" in ast.unparse(algs).lower()
+            verify = kwarg(node, "verify")
+            if off or none_alg or (isinstance(verify, ast.Constant) and verify.value is False):
+                add(node, "SAST-PY-JWT-NOVERIFY", "high", "JWT 서명 검증 안 함",
+                    "위조한 토큰으로 아무 사용자로나 API 를 호출할 수 있습니다. 서명 검증을 켜고 algorithms 를 HS256/RS256 등으로 고정하세요.")
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and any(
+                isinstance(d, ast.Call) and ROUTE_DECOS.match(call_name(d))
+                for d in node.decorator_list):
+            for sub in ast.walk(node):
+                if isinstance(sub, ast.Call) and call_name(sub).rsplit(".", 1)[-1] in ("execute", "text") and sub.args \
+                        and isinstance(sub.args[0], ast.Constant) and isinstance(sub.args[0].value, str) \
+                        and WHOLE_TABLE.match(sub.args[0].value):
+                    add(sub, "SAST-PY-UNBOUNDED-SELECT", "medium", "조회 API 가 테이블 전체를 반환 (WHERE · LIMIT 없음)",
+                        "한 번 호출로 표 전체가 나갑니다. 권한 있는 사용자라도 대량 반출 경로가 됩니다. "
+                        "본인 데이터로 WHERE 를 걸고 LIMIT · 페이지 상한을 두세요.")
+    return out
+
+
 def _js(service: str, path: Path, rel: str) -> list[Finding]:
     out = []
     for i, line in enumerate(read_lines(path), 1):
@@ -139,6 +175,9 @@ def scan(service: str, root: Path) -> list[Finding]:
     for path, rel in iter_files(root, (".py", ".js", ".jsx", ".ts", ".tsx", ".html")):
         if path.suffix == ".py":
             out += _python(service, path, rel)
+            tree = parse_python(path)
+            if tree is not None:
+                out += _api(service, tree, read_lines(path), rel)
         elif not path.name.endswith(".min.js"):
             out += _js(service, path, rel)
     return out

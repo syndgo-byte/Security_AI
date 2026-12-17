@@ -51,3 +51,22 @@ def test_floor_is_queried_and_fixed(tmp_path, monkeypatch):
     assert sent["queries"][0]["version"] == "3.0.0"
     assert found and found[0].severity == "medium"
     assert found[0].fix.edits[0].new == "jinja2>=3.1.4"
+
+
+def test_api_jwt_noverify_and_unbounded_select(tmp_path):
+    (tmp_path / "api.py").write_text(
+        "import jwt\n"
+        "def a(t, k):\n"
+        "    jwt.decode(t, k, options={'verify_signature': False})\n"
+        "    jwt.decode(t, k, algorithms=['none'])\n"
+        "    jwt.decode(t, k, algorithms=['HS256'])\n"
+        "@app.get('/users')\n"
+        "def users(db, uid):\n"
+        "    db.execute('SELECT * FROM users ORDER BY id')\n"
+        "    db.execute('SELECT * FROM users WHERE id = ?', (uid,))\n"
+        "    db.execute('SELECT id FROM users LIMIT 50')\n"
+        "def batch(db):\n"
+        "    db.execute('SELECT * FROM users')\n", encoding="utf-8")
+    found = {(f.line, f.rule) for f in sast.scan("svc", tmp_path)
+             if f.rule in ("SAST-PY-JWT-NOVERIFY", "SAST-PY-UNBOUNDED-SELECT")}
+    assert found == {(3, "SAST-PY-JWT-NOVERIFY"), (4, "SAST-PY-JWT-NOVERIFY"), (8, "SAST-PY-UNBOUNDED-SELECT")}
