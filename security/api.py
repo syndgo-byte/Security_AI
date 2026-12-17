@@ -5,9 +5,11 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
 
 from . import alerts, engine, kernel, manifest, remediate, store
+from .hubkey import host_ok, key_ok
 from .targets import load_sites, load_targets
 from .watch import Watcher
 
@@ -28,6 +30,17 @@ async def lifespan(_app):
 
 
 app = FastAPI(title="Security", version=manifest()["version"], lifespan=lifespan)
+
+
+@app.middleware("http")
+async def hub_only(request: Request, call_next):
+    """외부 Host(DNS 리바인딩) 거절, 상태 변경 · 조치안 조회는 허브 공유 키(X-Hub-Key)가 있어야 함."""
+    if not host_ok(request.headers.get("host", "")):
+        return JSONResponse({"detail": "허용하지 않은 Host 입니다."}, status_code=400)
+    if (request.method not in ("GET", "HEAD", "OPTIONS") or request.url.path == "/patches") \
+            and not key_ok(request.headers.get("x-hub-key")):
+        return JSONResponse({"detail": "허브를 거쳐서만 호출할 수 있습니다 (X-Hub-Key)."}, status_code=401)
+    return await call_next(request)
 
 
 def _con():
