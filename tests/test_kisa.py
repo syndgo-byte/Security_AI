@@ -87,3 +87,31 @@ def test_cii_unix_items(tmp_path):
     write(tmp_path, "etc/ssh/sshd_config", "PermitRootLogin no\n")
     write(tmp_path, "etc/passwd", "root:x:0:0::/root:/bin/sh\n")
     assert cii.audit(h) == []
+
+
+LIST_HTML = """<tr><td class="num"><img alt="공지"></td><td><a href="/v?nttId=9">상단 고정</a></td><td class="date">2026-07-16</td></tr>
+<tr><td class="num">2699</td><td class="sbj"><a href="/kr/bbs/view.do?bbsId=B0000133&amp;nttId=73337">
+  Django 제품 보안 업데이트 권고</a></td><td class="date">2026-12-18</td></tr>"""
+VIEW_HTML = """<div class="content_html"><p>□ 개요 o 업데이트 권고</p><p>□ 설명 o Django SQL 주입(CVE-2026-1111)</p>
+<table><thead><tr><th>취약점</th><th>제품명</th><th>영향받는 버전</th><th>해결 버전</th></tr></thead><tbody>
+<tr><td rowspan="2">CVE-2026-1111</td><td>Django</td><td>5.2.8 미만</td><td>5.2.8</td></tr>
+<tr><td>Django 4</td><td>4.2.26 미만</td><td>4.2.26</td></tr></tbody></table><p>□ 참고사이트 CVE-2000-0001</p></div>"""
+
+
+def test_parse_boho_list_and_view():
+    assert kisa.parse_list(LIST_HTML) == [{"no": "2699", "ntt": "73337", "title": "Django 제품 보안 업데이트 권고", "date": "2026-12-18"}]
+    v = kisa.parse_view(VIEW_HTML)
+    assert v["cves"] == ["CVE-2026-1111"]   # 참고사이트 쪽 CVE 는 안 넣는다
+    assert v["affected"][1] == {"cve": "CVE-2026-1111", "product": "Django 4", "affected": "4.2.26 미만", "fixed": "4.2.26"}
+    assert "SQL" in v["summary"]
+
+
+def test_topup_fetches_only_newer(monkeypatch):
+    pages = {kisa.LIST.format(1): LIST_HTML.encode(), kisa.VIEW.format("73337"): VIEW_HTML.encode(),
+             kisa.KEV_URL: b'{"vulnerabilities":[{"cveID":"CVE-2026-1111","dateAdded":"2026-12-18"}]}'}
+    monkeypatch.setattr(kisa, "_get", lambda u: pages.get(u, b""))
+    d = kisa.topup({"advisories": [{"no": "2698", "date": "2026-12-17"}], "cve_meta": {}}, {"advisories": [], "cve_meta": {}})
+    assert [a["no"] for a in d["advisories"]] == ["2699"] and d["cve_meta"]["CVE-2026-1111"]["kev"] == "2026-12-18"
+    m = kisa.merge({"advisories": [{"no": "2698", "date": "2026-12-17"}], "cve_meta": {}}, d)
+    assert m["coverage"] == {"first": "2026-12-17", "last": "2026-12-18", "count": 2} and m["advisories"][0]["no"] == "2699"
+    assert kisa.topup({"advisories": [{"no": "2699"}]}, {"advisories": []})["advisories"] == []
