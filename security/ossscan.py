@@ -18,7 +18,7 @@ ENV = dict(os.environ, PYTHONUTF8="1", SEMGREP_SEND_METRICS="off", SEMGREP_ENABL
 LANG = {".py": ["python"], ".js": ["javascript"], ".jsx": ["javascript"], ".mjs": ["javascript"], ".ts": ["typescript", "javascript"],
         ".tsx": ["typescript", "javascript"], ".vue": ["javascript"], ".java": ["java"], ".go": ["go"], ".php": ["php"], ".html": ["html"]}
 # shortcut: 테스트 코드는 배포되지 않는다고 보고 제외, 테스트 폴더 이름이 다르면 걸림
-SKIP = ("tests", "test", "node_modules", "dist", "build", ".venv", "venv")
+SKIP = ("tests", "test", "node_modules", "dist", "build", ".venv", "venv", ".handoff")
 
 
 def _cwe(v) -> int | None:
@@ -45,7 +45,7 @@ def bandit(svc: str, root: Path) -> tuple[list[dict], str]:
     return [_f(svc, "bandit", "BANDIT-" + r["test_id"], SEV.get(r["issue_severity"], "low"), r["issue_text"][:160],
                Path(r["filename"]).resolve().relative_to(root.resolve()).as_posix(), r["line_number"],
                f"Bandit {r['test_id']} {r['test_name']} · 확신도 {r['issue_confidence']}", (r.get("issue_cwe") or {}).get("id"))
-            for r in rs], f"Bandit {len(rs)}건"
+            for r in rs if r["issue_severity"] != "LOW"], f"Bandit {sum(r['issue_severity'] != 'LOW' for r in rs)}건 (LOW 제외)"
 
 
 HOT = re.compile(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function")
@@ -79,11 +79,18 @@ def semgrep(svc: str, root: Path) -> tuple[list[dict], str]:
     except json.JSONDecodeError:
         return [], "Semgrep 실행 실패: " + (p.stderr or "")[-200:]
     out = []
+    django = any("django" in f.read_text(encoding="utf-8", errors="ignore").lower()
+                 for pat in ("requirements*.txt", "pyproject.toml") for f in root.rglob(pat))
     for r in rs:
         md = r["extra"].get("metadata", {})
         if md.get("category", "security") != "security":  # correctness · best-practice 는 보안 진단 아님
             continue
-        out.append(_f(svc, "semgrep", "SG-" + r["check_id"].split(".")[-1], SEV.get(r["extra"].get("severity"), "low"),
+        if "django" in r["check_id"] and not django:  # Flask·Jinja 템플릿에 Django 규칙이 오탐
+            continue
+        sev = SEV.get(r["extra"].get("severity"), "low")
+        if "audit" in md.get("subcategory", []) and sev == "high":
+            sev = "medium"  # audit 규칙은 '검토할 곳' 힌트라 취약 확정으로 두지 않음
+        out.append(_f(svc, "semgrep", "SG-" + r["check_id"].split(".")[-1], sev,
                       r["extra"].get("message", "")[:160].strip(), Path(r["path"]).resolve().relative_to(root.resolve()).as_posix(),
                       _line(Path(r["path"]), r["start"]["line"], r["end"]["line"]), f"Semgrep {r['check_id']} · 확신도 {md.get('confidence', '?')}", _cwe(md.get("cwe"))))
     return out, f"Semgrep {len(out)}건 (규칙 {sum(1 for d in dirs for _ in (RULES / d).rglob('*.yaml'))}개: {', '.join(dirs)})"

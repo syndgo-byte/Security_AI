@@ -71,7 +71,7 @@ h3.sub{font-size:13px;color:var(--sl);margin:14px 0 8px;font-weight:600}
 <p class="rule" id="dast-note"></p>
 <div class="box"><table id="dast"><thead></thead><tbody></tbody></table></div></div></section>
 <section id="s-law"><div class="wrap"><h2>3. 종합 — 법령 · 기준 조항별</h2>
-<p class="rule"><span class="b b-bad">취약</span>심각 · 높음 발견<span class="b b-mid">부분</span>중간 · 낮음 발견<span class="b b-ok">양호</span>해당 규칙으로 찾은 것 없음<span class="b b-na">수동</span>자동 판정 규칙 없음<span id="lgd"></span> — 조항을 누르면 근거</p>
+<p class="rule"><span class="b b-bad">취약</span>심각 · 높음 발견<span class="b b-mid">부분</span>중간 · 낮음 발견<span class="b b-ok">발견 없음</span>연결된 자동 규칙이 아무것도 못 찾음 — 조항을 지켰다는 확인이 아님, 보관 기간 · 절차 · 문서는 사람이 확인<span class="b b-na">수동</span>자동 판정 규칙 없음<span id="lgd"></span> — 조항을 누르면 근거</p>
 <div class="box"><table id="diag"><thead></thead><tbody></tbody></table></div></div></section>
 <script>
 {
@@ -81,13 +81,13 @@ const SV=Object.keys(R.services),W={ok:'양호',mid:'부분',bad:'취약',na:'�
 const PAL=['#7aa2c7','#a08ac9','#6fb5ad','#c98a8a','#9fb46b','#c79a6b'],COL=Object.fromEntries(SV.map((s,i)=>[s,PAL[i%PAL.length]]));
 const ALL=SV.flatMap(s=>R.services[s].api.map(a=>({...a,svc:s})));
 const seg=p=>'/'+((p||'/').split('/').filter(Boolean)[0]||'');
-const cnt={bad:0,mid:0,ok:0,na:0};R.diag.forEach(r=>r.cells.forEach(c=>cnt[c[0]]++));
+const cnt={bad:0,mid:0,ok:0,na:0};(R.sast||[]).forEach(x=>x.cells.forEach(c=>cnt[c.v]++));Object.values(R.dast||{}).forEach(d=>(d.items||[]).forEach(x=>cnt[x.v]++));
 const DS=R.dast||{},HD=Object.keys(DS).length>0,dv=a=>a.dast||'',dk=v=>v.split(' ')[0];
 const diffN=R.diag.reduce((n,r)=>n+r.cells.filter(c=>c[6]).length,0),openN=ALL.filter(a=>a.dast==='열림'&&a.auth==='인증 흔적').length;
 const gstat=(s,g)=>{const xs=R.services[s].api.filter(a=>seg(a.path)===g&&a.status);if(!xs.length)return null;
  return xs.some(a=>a.dast==='열림'&&a.auth==='인증 흔적')?'#d06a6a':xs.every(a=>/차단|로그인/.test(a.dast))?'#6fbf8e':'#d6a95a'};
 document.getElementById('meta').textContent=`${R.zip} · 진단일 ${R.when} · 오픈소스 도구 ${[...new Set(SV.flatMap(s=>R.services[s].tools||[]))].join(' · ')||'없음'}${R.offline?' · 의존성 CVE 조회 안 함':''}${HD?' · 동적 진단 '+Object.entries(DS).map(([k,v])=>k+' '+v.url).join(', '):' · 동적 진단 안 함 (--url 없음)'}`;
-document.getElementById('kpi').innerHTML=[['파일',R.files],['서비스',SV.length],['API',ALL.length],['취약',cnt.bad],['부분',cnt.mid],['양호',cnt.ok],...(HD?[['실제 호출 API',ALL.filter(a=>a.status).length],['인증 없이 열림',openN],['코드·실제 불일치',diffN]]:[])].map(([k,v])=>`<div><b>${v}</b><span>${k}</span></div>`).join('');
+document.getElementById('kpi').innerHTML=[['파일',R.files],['서비스',SV.length],['API',ALL.length],['취약 (SAST·DAST)',cnt.bad],['부분',cnt.mid],['양호',cnt.ok],['판단 불가',cnt.na],...(HD?[['실제 호출 API',ALL.filter(a=>a.status).length],['인증 없이 열림',openN],['코드·실제 불일치',diffN]]:[])].map(([k,v])=>`<div><b>${v}</b><span>${k}</span></div>`).join('');
 
 /* 조치 목록 */
 const TD=R.todo||[];
@@ -151,7 +151,8 @@ addEventListener('claude:export',ev=>ev.detail.setRows('#api',ALL.map(a=>({서�
 /* 진단 결과: 법령별 묶음, 조항 × 서비스 */
 document.querySelector('#diag thead').innerHTML=`<tr><th style="width:30%">조항</th>${SV.map(s=>`<th>${e(s)}</th>`).join('')}</tr>`;
 if(HD)document.getElementById('lgd').innerHTML=' · 칸마다 <span class="src">코드</span>SAST <span class="src">실제</span>DAST, <span class="diff">불일치</span>코드 양호인데 실제 발견';
-const cellH=c=>`<div><span class="src">${HD&&c.length>3?'코드':''}</span><span class="b b-${c[0]}">${W[c[0]]}</span><small>${e(c[1])}</small></div>`+(c.length>3?`<div style="margin-top:6px"><span class="src">실제</span><span class="b b-${c[3]}">${W[c[3]]}</span>${c[6]?'<span class="diff">불일치</span>':''}<small>${e(c[4])}</small></div>`:'');
+const WL={...W,ok:'발견 없음'};
+const cellH=c=>`<div><span class="src">${HD&&c.length>3?'코드':''}</span><span class="b b-${c[0]}">${WL[c[0]]}</span><small>${e(c[1])}</small></div>`+(c.length>3?`<div style="margin-top:6px"><span class="src">실제</span><span class="b b-${c[3]}">${WL[c[3]]}</span>${c[6]?'<span class="diff">불일치</span>':''}<small>${e(c[4])}</small></div>`:'');
 const laws=[...new Set(R.diag.map(r=>r.law))];let ri=0;
 const fH=f=>`<div class="ev"><b>${e(f.file)}${f.line?':'+f.line:''}</b> [${e(f.severity)}] ${e(f.rule)} · ${e(f.title)}${f.detail?`<br>${e(f.detail)}`:''}${f.code?`<pre>${e(f.code)}</pre>`:f.evidence?`<pre>${e(f.evidence)}</pre>`:''}</div>`;
 document.querySelector('#diag tbody').innerHTML=laws.map(l=>{const rs=R.diag.filter(r=>r.law===l);
@@ -160,7 +161,7 @@ document.querySelector('#diag tbody').innerHTML=laws.map(l=>{const rs=R.diag.fil
  <tr class="dt" id="d${i}" hidden><td colspan="${SV.length+1}"><div class="muted">코드 규칙: ${r.rules.length?r.rules.map(x=>`<code>${e(x)}</code>`).join(' · '):'없음'}${HD?` · 실제 응답 규칙: ${r.drules.length?r.drules.map(x=>`<code>${e(x)}</code>`).join(' · '):'없음'}`:''}</div>
  <div class="dg">${r.cells.map((c,j)=>`<div class="dc"><h4>${e(SV[j])}</h4>${cellH(c)}${c[2].map(fH).join('')}${c.length>3?c[5].map(fH).join(''):''}</div>`).join('')}</div></td></tr>`}).join('')}).join('');
 document.addEventListener('click',ev=>{const b=ev.target.closest('button.rx');if(!b)return;const o=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',o);document.getElementById(b.getAttribute('aria-controls')).hidden=!o});
-addEventListener('claude:export',ev=>ev.detail.setRows('#diag',R.diag.map(r=>({법령:r.law,조항:r.article,내용:r.title,...Object.fromEntries(SV.map((s,j)=>{const c=r.cells[j];return[s,W[c[0]]+' · '+c[1]+(c.length>3?` / 실제 ${W[c[3]]} · ${c[4]}${c[6]?' (불일치)':''}`:'')]}))}))));
+addEventListener('claude:export',ev=>ev.detail.setRows('#diag',R.diag.map(r=>({법령:r.law,조항:r.article,내용:r.title,...Object.fromEntries(SV.map((s,j)=>{const c=r.cells[j];return[s,WL[c[0]]+' · '+c[1]+(c.length>3?` / 실제 ${WL[c[3]]} · ${c[4]}${c[6]?' (불일치)':''}`:'')]}))}))));
 
 /* 1. SAST: 분류별 항목 × 서비스 */
 const vb=(v,t)=>`<span class="b b-${v}">${W2[v]}</span>${t?`<small>${e(t)}</small>`:''}`;

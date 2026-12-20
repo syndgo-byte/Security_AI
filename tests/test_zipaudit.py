@@ -135,3 +135,22 @@ def test_dast_matches_code_with_live_responses(tmp_path):
     assert sq["risk"] and sq["examples"][0]["after"] and r["todo"][0]["v"] == "bad"
     assert ".py:" in td["SAST", "적절한 인증 없는 중요 기능"]["locs"][0]["where"]
     assert "__DATA__" not in zipaudit.render(r)
+
+
+def test_global_login_middleware_counts_as_auth(tmp_path):
+    (tmp_path / "app.py").write_text(
+        'PUBLIC_PATHS = {"/login", "/register"}\n'
+        '@app.middleware("http")\nasync def guard(request, call_next):\n    return JSONResponse({}, status_code=401)\n\n'
+        '@app.post("/api/save")\ndef save(): pass\n\n@app.post("/register")\ndef reg(): pass\n', encoding="utf-8")
+    api = {a["path"]: a["auth"] for a in zipaudit.extract_api(tmp_path)[0]}
+    assert api == {"/api/save": "인증 흔적", "/register": "확인 안 됨"}
+
+
+def test_http_server_routes_and_auth_gate(tmp_path):
+    (tmp_path / "srv.py").write_text(
+        "class H(BaseHTTPRequestHandler):\n    def do_POST(self):\n        path = self.path\n"
+        "        if path == '/api/login':\n            return\n"
+        "        user = get_user_by_token(self.get_token())\n        if not user:\n            self.send_json({}, 401)\n            return\n"
+        "        if path in ('/api/save', '/api/delete'):\n            pass\n", encoding="utf-8")
+    api = {a["path"]: a["auth"] for a in zipaudit.extract_api(tmp_path)[0]}
+    assert api == {"/api/login": "확인 안 됨", "/api/save": "인증 흔적", "/api/delete": "인증 흔적"}

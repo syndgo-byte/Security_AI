@@ -23,6 +23,11 @@ from .walk import iter_files
 
 MAX_TOTAL = 500 * 1024 * 1024  # 압축 해제 총량 (압축 폭탄 방지)
 MAX_FILES = 50_000
+DO_METHOD = re.compile(r"def\s+do_(GET|POST|PUT|PATCH|DELETE)\s*\(")
+PATH_CMP = re.compile(r"\b\w*path\s*(?:==|in\b|\.startswith\s*\()\s*(.*)")
+GATE = re.compile(r"=\s*\w*(get_user|current_user|session_user|verify_token)\w*\s*\(")
+GLOBAL_AUTH = re.compile(r"@\w+\.middleware\(\s*[\"']http|\.before_request\b|add_middleware\(\s*\w*(Auth|Login)")
+PUBLIC_RX = re.compile(r"(?i)\b\w*public\w*\s*=\s*[{(\[]([^})\]]*)", re.S)
 DEP_FILES = ("requirements.txt", "pyproject.toml", "package.json", "pom.xml", "build.gradle", "go.mod", "Gemfile", "composer.json")
 LANG = {".py": "Python", ".js": "JavaScript", ".jsx": "JavaScript", ".ts": "TypeScript", ".tsx": "TypeScript", ".java": "Java",
         ".kt": "Kotlin", ".go": "Go", ".rb": "Ruby", ".php": "PHP", ".cs": "C#", ".html": "HTML", ".vue": "Vue", ".sql": "SQL"}
@@ -100,7 +105,20 @@ def extract_api(root: Path) -> tuple[list[dict], list[str], dict]:
         alias = [n.strip() for a, d in DEP_ALIAS.findall(text) if re.search(r"Depends|require|auth|login", d, re.I) for n in a.split(",") if n.strip()]
         auth_rx = re.compile(AUTH_HINT.pattern + (r"|=\s*(" + "|".join(alias) + r")\b" if alias else ""), re.I)
         is_test = any(x.startswith("test") for x in PurePosixPath(rel).parts)
+        # 파일 전체에 걸린 로그인 미들웨어(FastAPI middleware · Flask before_request) — PUBLIC* 목록에 든 경로만 예외
+        glob_auth = bool(GLOBAL_AUTH.search(text)) and bool(re.search(r"\b401\b|/login", text))
+        public = [x for blk in PUBLIC_RX.findall(text) for x in re.findall(r"[\"']([^\"']+)[\"']", blk)]
+        do_m = ""
         for i, l in enumerate(lines):
+            if m := DO_METHOD.search(l):  # http.server: def do_GET 안의 path == '/x' · in ('/a', '/b') 비교
+                do_m, gate = m.group(1), False
+            elif do_m and GATE.search(l) and "401" in "".join(lines[i: i + 4]):
+                gate = True  # 메서드 중간의 토큰 확인 + 401 반환 — 이후 분기는 모두 보호됨
+            elif do_m and (m := PATH_CMP.search(l)):
+                near = "\n".join(lines[max(0, i - 2): i + 4]) + ("\nlogin_required" if gate else "")
+                for path in dict.fromkeys(x for x in re.findall(r"['\"](/[^'\"]*)['\"]", m.group(1))):
+                    api.append({"method": do_m, "path": path, "file": rel, "line": i + 1,
+                                "auth": "인증 흔적" if auth_rx.search(near) else "확인 안 됨"})
             if not is_test:
                 hosts.update(h for h in OUT_RE.findall(l) if not re.match(r"(localhost|127\.|example\.|www\.w3\.org)", h))
             for rx in ROUTE_RES:
@@ -121,7 +139,8 @@ def extract_api(root: Path) -> tuple[list[dict], list[str], dict]:
                 near = "\n".join(lines[max(0, i - 2): i + 4])
                 for mt in meths:
                     api.append({"method": mt.upper(), "path": path, "file": rel, "line": i + 1,
-                                "auth": "인증 흔적" if auth_rx.search(near) else "확인 안 됨"})
+                                "auth": "인증 흔적" if auth_rx.search(near) or (glob_auth and not any(path == x or (x.endswith("/") and path.startswith(x)) for x in public))
+                                else "확인 안 됨"})
                 break
     return api, [h for h, _ in hosts.most_common(12)], dict(langs.most_common())
 

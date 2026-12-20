@@ -20,6 +20,7 @@ SYSTEMD_REQUIRED = {
     "CapabilityBoundingSet": "CapabilityBoundingSet=",
     "ProtectKernelModules": "ProtectKernelModules=yes",
 }
+STR_RX = re.compile(r"""("|')(?:\\.|(?!\1).)*\1""")
 RAW_SOCKET_RX = re.compile(r"AF_PACKET|SOCK_RAW|SO_ATTACH_FILTER|SO_ATTACH_BPF|\bbpf\s*\(|BPF\.|from bcc import")
 BIND_ALL_RX = re.compile(r"""(host\s*=\s*["']0\.0\.0\.0["']|--host[ =]0\.0\.0\.0|-b\s*0\.0\.0\.0|--bind[ =]0\.0\.0\.0)""")
 PORT_RX = re.compile(r"""^\s*-\s*["']?(\d+):(\d+)""")
@@ -105,7 +106,7 @@ def _code(service: str, path: Path, rel: str) -> list[Finding]:
         s = ln.strip()
         if s.startswith("#"):
             continue
-        if RAW_SOCKET_RX.search(s):
+        if RAW_SOCKET_RX.search(STR_RX.sub('""', s)):  # 문자열 안 언급(로그 문구 등)은 사용 아님
             out.append(Finding(service, "hardening", "HARD-RAW-SOCKET", "critical", "raw/packet 소켓 · BPF 사용 코드",
                                rel, i, "BPFDoor 류 백도어가 쓰는 방식입니다. 웹 서비스에는 필요 없는 기능이라 "
                                "의도한 코드인지 사람이 확인해야 합니다.", s[:200], Fix("수동 조치: 출처 확인 후 제거")))
