@@ -144,3 +144,95 @@ def sast_items(per: dict[str, list[dict]], info: dict[str, dict]) -> list[dict]:
         rows.append({"cat": cat, "name": name, "what": what, "how": how, "rules": [r for r in rules if not r.startswith("@")],
                      "fix": fix, "cells": cells})
     return rows
+
+
+# 조치 목록용: 항목 이름 → (왜 위험한가, 고치기 전 → 고친 후 예시). 예시는 (언어, 전, 후) 목록.
+GUIDE = {
+    "SQL 삽입": ("입력값 하나로 다른 사람 데이터를 읽거나 테이블을 지울 수 있음 (예: id=1 OR 1=1)",
+              [("py", 'cur.execute(f"SELECT * FROM users WHERE id={uid}")', 'cur.execute("SELECT * FROM users WHERE id=?", (uid,))')]),
+    "코드 삽입": ("입력값이 서버에서 프로그램으로 실행되어 서버 전체를 빼앗길 수 있음",
+              [("py", "data = eval(body)", "data = json.loads(body)"), ("py", "yaml.load(s)", "yaml.safe_load(s)"),
+               ("js", "new Function(code)()", "JSON.parse(text)")]),
+    "운영체제 명령어 삽입": ("입력값에 ; rm -rf 같은 명령을 붙여 서버에서 실행할 수 있음",
+                    [("py", 'subprocess.run(f"ping {host}", shell=True)', 'subprocess.run(["ping", host], check=True)  # host 는 허용 목록 검사')]),
+    "크로스사이트 스크립트(XSS)": ("다른 사용자의 브라우저에서 스크립트가 실행되어 로그인 쿠키 · 화면 내용을 빼갈 수 있음",
+                          [("js", "el.innerHTML = item.name", "el.textContent = item.name"),
+                           ("js", "box.innerHTML = `<b>${name}</b>`", "const b = document.createElement('b'); b.textContent = name; box.append(b)")]),
+    "자원 고갈 (제한 없는 조회)": ("한 번 요청으로 전체 테이블을 읽어 서버 메모리 · DB 가 멈출 수 있음",
+                          [("py", 'cur.execute("SELECT * FROM logs").fetchall()', 'cur.execute("SELECT * FROM logs ORDER BY id DESC LIMIT ? OFFSET ?", (size, page * size))')]),
+    "적절한 인증 없는 중요 기능": ("로그인하지 않은 누구나 데이터를 만들고 바꾸고 지울 수 있음. 일부러 공개한 기능(로그인 · 공개 신청서)이면 예외로 기록",
+                         [("py", '@app.post("/items")\ndef create(body: Item): ...',
+                           '@app.post("/items")\ndef create(body: Item, user=Depends(current_user)): ...')]),
+    "부적절한 인가 · 토큰 검증": ("서명을 안 보면 누구나 관리자 토큰을 만들어 쓸 수 있음",
+                        [("py", 'jwt.decode(tok, options={"verify_signature": False})', 'jwt.decode(tok, KEY, algorithms=["HS256"])')]),
+    "취약한 암호 알고리즘": ("유출되면 md5 · sha1 비밀번호는 몇 분 안에 원래 값으로 풀림",
+                   [("py", "hashlib.md5(pw.encode()).hexdigest()", "argon2.PasswordHasher().hash(pw)")]),
+    "중요정보 평문 저장": ("DB 가 유출되면 비밀번호 · 주민번호가 그대로 보임 (개인정보보호법 위반)",
+                  [("py", "user.password = pw", "user.password = argon2.PasswordHasher().hash(pw)")]),
+    "하드코드된 중요정보": ("소스를 본 사람(압축 파일을 받은 사람 포함)은 누구나 키로 접속할 수 있음. 이미 나간 키는 바꿔야 함",
+                   [("py", 'API_KEY = "sk-abc123..."', 'API_KEY = os.environ["API_KEY"]')]),
+    "부적절한 인증서 유효성 검증": ("중간에서 가짜 서버가 대신 응답해도 알아채지 못함",
+                         [("py", "requests.get(url, verify=False)", 'requests.get(url, verify="/etc/ssl/certs/company-ca.pem")')]),
+    "반복된 인증 시도 제한": ("비밀번호를 무제한으로 대입해 볼 수 있음",
+                    [("py", "if not check(pw): return 401", "if fails[user] >= 5: return 429  # 잠금\nif not check(pw): fails[user] += 1; return 401")]),
+    "비밀번호 정책": ("1234 같은 비밀번호가 허용되어 쉽게 맞혀짐",
+               [("py", "set_password(pw)", 'if len(pw) < 8 or not (re.search(r"\\d", pw) and re.search(r"[A-Za-z]", pw)): raise ValueError\nset_password(pw)')]),
+    "쿠키 · CORS 보안 설정": ("스크립트로 쿠키를 읽거나, 다른 사이트가 로그인 상태로 API 를 호출할 수 있음",
+                       [("py", 'resp.set_cookie("sid", sid)', 'resp.set_cookie("sid", sid, httponly=True, secure=True, samesite="strict")'),
+                        ("py", 'allow_origins=["*"]', 'allow_origins=["https://app.company.local"]')]),
+    "안전하지 않은 임시 파일": ("다른 프로세스가 같은 이름 파일을 먼저 만들어 내용을 바꿔칠 수 있음",
+                     [("py", "path = tempfile.mktemp()", "fd, path = tempfile.mkstemp()")]),
+    "오류 메시지 정보노출": ("오류 화면에 소스 경로 · SQL · 내부 구조가 보여 공격 단서가 됨",
+                   [("py", "app.run(debug=True)", 'app.run(debug=os.environ.get("DEBUG") == "1")')]),
+    "불충분한 세션 관리": ("훔친 토큰을 기한 없이 계속 쓸 수 있음",
+                  [("py", 'jwt.encode({"sub": uid}, KEY)', 'jwt.encode({"sub": uid, "exp": now + timedelta(minutes=30)}, KEY)')]),
+    "접속기록 보관": ("사고가 나도 누가 언제 무엇을 했는지 추적할 수 없음 (개인정보 안전성 확보조치 기준 위반)", []),
+    "취약한 외부 구성요소": ("이미 알려진 공격 코드가 그대로 통할 수 있음", [("txt", "fastapi>=0.80", "fastapi==0.115.6")]),
+    "배포 설정 강화": ("앱 하나가 뚫리면 root 권한으로 서버 전체 · 다른 컨테이너까지 넘어감",
+                [("txt", "# Dockerfile: USER 없음 → root 로 실행", "RUN useradd -r app\nUSER app"),
+                 ("txt", 'ports: ["8000:8000"]', 'ports: ["127.0.0.1:8000:8000"]')]),
+    # DAST
+    "경로 추적": ("../ 로 서버의 비밀번호 파일 · 설정 파일을 내려받을 수 있음",
+              [("py", "open(BASE / name)", "p = (BASE / name).resolve()\nif not p.is_relative_to(BASE): abort(400)\nopen(p)")]),
+    "불충분한 인증": ("로그인 확인이 있어야 할 API 가 실제로는 누구에게나 데이터를 줌",
+                [("py", "router = APIRouter()", "router = APIRouter(dependencies=[Depends(current_user)])")]),
+    "불충분한 인가": ("공개 API 가 아니라면 남의 데이터를 로그인 없이 조회할 수 있음", []),
+    "관리자 페이지 노출": ("관리 화면을 누구나 열어 설정을 보거나 바꿀 수 있음", []),
+    "API 문서 · 명세 노출": ("모든 API 경로 · 입력 형식이 공개되어 공격 지도가 됨",
+                      [("py", "app = FastAPI()", 'app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)')]),
+    "중요 파일 · 디렉터리 노출": (".env 의 비밀번호 · .git 의 전체 소스를 내려받을 수 있음",
+                         [("txt", "# nginx", "location ~ /\\.(env|git) { deny all; }\nautoindex off;")]),
+    "서버 버전 노출": ("버전에 맞는 알려진 공격을 바로 고를 수 있음", [("txt", "Server: uvicorn", "uvicorn main:app --no-server-header")]),
+    "데이터 평문 전송": ("같은 망에서 비밀번호 · 쿠키를 엿볼 수 있음", []),
+    "쿠키 보안 속성": ("스크립트로 쿠키를 읽거나 다른 사이트 요청에 쿠키가 따라감",
+                [("py", 'resp.set_cookie("sid", sid)', 'resp.set_cookie("sid", sid, httponly=True, secure=True, samesite="strict")')]),
+    "CORS 설정": ("아무 사이트나 사용자의 로그인 상태로 API 를 호출하고 응답을 읽을 수 있음",
+                [("py", 'allow_origins=["*"]', 'allow_origins=["https://app.company.local"]')]),
+    "보안 헤더 (클릭재킹 · 스크립트 제한)": ("다른 사이트가 화면을 투명하게 덮어 클릭을 가로채거나, XSS 가 막히지 않음",
+                                [("py", "# 응답 헤더 없음",
+                                  'resp.headers["Content-Security-Policy"] = "default-src \'self\'; frame-ancestors \'none\'"\nresp.headers["X-Content-Type-Options"] = "nosniff"')]),
+}
+
+
+def todo(sast: list[dict], dper: dict[str, dict], services: list[str]) -> list[dict]:
+    """조치 목록: 취약 · 부분 판정 (항목 × 서비스) 하나가 한 줄. 위치 · 실제 코드나 요청 · 위험 · 고치는 법을 함께 담는다."""
+    out = []
+    for x in sast:
+        for svc, c in zip(services, x["cells"]):
+            if c["v"] not in ("bad", "mid"):
+                continue
+            locs = [{"where": f"{h['file']}:{h['line']}" if h.get("line") else h.get("file", ""), "what": h["title"] + (f" — {h['detail']}" if h.get("detail") else ""),
+                     "code": h.get("code") or h.get("evidence", ""),
+                     "fix": (h.get("fix") or {}).get("description", "") if not str((h.get("fix") or {}).get("description", "")).startswith("수동 조치: 진단서") else ""}
+                    for h in c["hits"]]
+            out.append({"src": "SAST", "v": c["v"], "svc": svc, "cat": x["cat"], "name": x["name"], "why": c["why"], "locs": locs, "more": c["more"]})
+    for svc, d in dper.items():
+        for it in d.get("items", []):
+            if it["v"] in ("bad", "mid"):
+                locs = [{"where": e["req"], "what": e["why"], "code": (f"응답 {e['status']} · " if e.get("status") else "") + e["body"], "fix": ""} for e in it.get("evs", [])]
+                out.append({"src": "DAST", "v": it["v"], "svc": svc, "cat": it["cat"], "name": it["name"], "why": it["why"], "locs": locs, "more": max(0, len(it["hits"]) - len(locs))})
+    fixes = {**{("SAST", x[1]): x[-1] for x in SAST}, **{("DAST", x[1]): x[-1] for x in DAST}}
+    for t in out:
+        risk, ex = GUIDE.get(t["name"], ("", []))
+        t.update(risk=risk, fix=fixes[t["src"], t["name"]], examples=[{"lang": a, "before": b, "after": c} for a, b, c in ex])
+    return sorted(out, key=lambda t: (t["v"] != "bad", t["src"], t["svc"]))

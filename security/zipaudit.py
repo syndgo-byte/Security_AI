@@ -209,8 +209,9 @@ def audit(zpath: Path, offline: bool = False, urls: list[str] | None = None, pas
             info[name] = {"dir": root.relative_to(base).as_posix().replace(".", "(최상위)", 1) if root == base else root.relative_to(base).as_posix(), "api": api, "outbound": hosts, "langs": langs,
                           "deps": [p.name for p in root.iterdir() if p.name in DEP_FILES]}
         dper = {n: dast.run(n, u, info[n]["api"], passive) for n, u in targets.items()}
+        sast = checklist.sast_items(per, info)
         return {"zip": zpath.name, "files": nfiles, "offline": offline, "services": info, "findings": per,
-                "dast": dper, "sast": checklist.sast_items(per, info), "diag": judge(clauses, laws, per, dper),
+                "dast": dper, "sast": sast, "todo": checklist.todo(sast, dper, list(per)), "diag": judge(clauses, laws, per, dper),
                 "when": datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).strftime("%Y-%m-%d %H:%M")}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

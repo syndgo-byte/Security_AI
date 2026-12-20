@@ -44,12 +44,20 @@ table.rq{table-layout:fixed;font-size:12px;margin-top:6px}table.rq td,table.rq t
 .atk{display:inline-block;font-size:11px;color:var(--mid);border:1px solid #4a3d22;border-radius:5px;padding:0 6px;margin-left:6px}
 h3.sub{font-size:13px;color:var(--sl);margin:14px 0 8px;font-weight:600}
 .rule{font-size:12.5px;color:var(--sl);margin:0 0 10px}.rule .b{margin:0 4px 0 10px}.rule .b:first-child{margin-left:0}
+.td{border:1px solid var(--line);border-left:4px solid var(--mid);border-radius:10px;background:var(--p);padding:14px 16px;margin-bottom:12px}.td.v-bad{border-left-color:var(--bad)}
+.td h3{margin:0 0 4px;font-size:16px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.td h3 .b{margin:0}
+.tag{font:600 11px var(--mono);color:var(--acc);border:1px solid var(--line);border-radius:5px;padding:1px 6px}
+.td .kv{grid-template-columns:110px 1fr;margin:10px 0 0}.td .kv>b{padding-top:1px}
+.loc{margin-bottom:8px}.loc code{color:var(--ink)}.loc .fx{color:var(--acc);font-size:12.5px}
+.ex{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}@media(max-width:760px){.ex{grid-template-columns:1fr}}
+.ex div>span{font-size:11.5px;font-weight:600}.ex .bf{color:var(--bad)}.ex .af{color:var(--ok)}
 </style>
 </head>
 <body>
 <header><div class="wrap"><h1>소스 코드 보안 진단서</h1><div class="meta" id="meta"></div>
-<nav class="toc"><a href="#s-map">계통도</a><a href="#s-api">API 목록</a><a href="#s-sast">1. 정적 진단 (SAST)</a><a href="#s-dast">2. 동적 진단 (DAST)</a><a href="#s-law">3. 종합 (법령 · 기준)</a></nav></div></header>
+<nav class="toc"><a href="#s-todo">조치 목록</a><a href="#s-map">계통도</a><a href="#s-api">API 목록</a><a href="#s-sast">1. 정적 진단 (SAST)</a><a href="#s-dast">2. 동적 진단 (DAST)</a><a href="#s-law">3. 종합 (법령 · 기준)</a></nav></div></header>
 <section><div class="wrap"><div class="kpi" id="kpi"></div></div></section>
+<section id="s-todo"><div class="wrap"><h2>조치 목록 — 무엇이 취약하고 어떻게 고치나</h2><p class="rule" id="todo-note"></p><div id="todo"></div></div></section>
 <section id="s-map"><div class="wrap"><h2>서비스 계통도</h2><div class="box"><svg id="map" role="img" aria-label="서비스 계통도"></svg></div></div></section>
 <section id="s-api"><div class="wrap"><h2>API 목록</h2><div class="ctl" id="sf"></div>
 <div class="box"><table id="api"><colgroup></colgroup><thead></thead><tbody></tbody></table></div></div></section>
@@ -77,6 +85,14 @@ const gstat=(s,g)=>{const xs=R.services[s].api.filter(a=>seg(a.path)===g&&a.stat
  return xs.some(a=>a.dast==='열림'&&a.auth==='인증 흔적')?'#d06a6a':xs.every(a=>/차단|로그인/.test(a.dast))?'#6fbf8e':'#d6a95a'};
 document.getElementById('meta').textContent=`${R.zip} · 진단일 ${R.when}${R.offline?' · 의존성 CVE 조회 안 함':''}${HD?' · 동적 진단 '+Object.entries(DS).map(([k,v])=>k+' '+v.url).join(', '):' · 동적 진단 안 함 (--url 없음)'}`;
 document.getElementById('kpi').innerHTML=[['파일',R.files],['서비스',SV.length],['API',ALL.length],['취약',cnt.bad],['부분',cnt.mid],['양호',cnt.ok],...(HD?[['실제 호출 API',ALL.filter(a=>a.status).length],['인증 없이 열림',openN],['코드·실제 불일치',diffN]]:[])].map(([k,v])=>`<div><b>${v}</b><span>${k}</span></div>`).join('');
+
+/* 조치 목록 */
+const TD=R.todo||[];
+document.getElementById('todo-note').innerHTML=TD.length?`<span class="b b-bad">취약</span>${TD.filter(t=>t.v==='bad').length}건 — 먼저 고칠 것<span class="b b-mid">부분</span>${TD.filter(t=>t.v==='mid').length}건 — 확인하고 의도된 것이면 예외로 기록 · 아래 각 항목에 위치 · 실제 코드(또는 보낸 요청과 받은 응답) · 고치는 법`:'취약 · 부분 판정이 없음 — 점검 범위 안에서 고칠 것을 찾지 못함 (아래 SAST · DAST 표에서 점검 범위 확인)';
+document.getElementById('todo').innerHTML=TD.map((t,i)=>`<div class="td v-${t.v}"><h3><span class="b b-${t.v}">${W2[t.v]}</span>${i+1}. ${e(t.name)} <span class="tag">${t.src}</span><span class="tag">${e(t.svc)}</span></h3><div class="muted">${e(t.cat)} · ${e(t.why)}</div>
+<div class="kv"><b>어디에 · 무엇이</b><div>${t.locs.map(l=>`<div class="loc"><code>${e(l.where)}</code> <span class="muted">${e(l.what)}</span>${l.code?`<pre>${e(l.code)}</pre>`:''}${l.fix?`<div class="fx">이 줄의 조치: ${e(l.fix)}</div>`:''}</div>`).join('')||'<span class="muted">위치 정보 없음 (설정이 없어서 생긴 판정)</span>'}${t.more?`<div class="muted">외 ${t.more}곳 — 아래 ${t.src} 표에서 전체 확인</div>`:''}</div>
+${t.risk?`<b>왜 위험한가</b><span>${e(t.risk)}</span>`:''}<b>고치는 법</b><div>${e(t.fix)}${t.examples.map(x=>`<div class="ex"><div><span class="bf">예시 · 고치기 전 (${e(x.lang)})</span><pre>${e(x.before)}</pre></div><div><span class="af">예시 · 고친 후</span><pre>${e(x.after)}</pre></div></div>`).join('')}</div></div></div>`).join('');
+addEventListener('claude:export',ev=>ev.detail.setRows('#todo',TD.map(t=>({판정:W2[t.v],구분:t.src,서비스:t.svc,항목:t.name,위치:t.locs.map(l=>l.where).join(', '),문제:t.why,위험:t.risk,조치:t.fix}))));
 
 /* 계통도: 맨 위 압축 파일 → 서비스 상자 → 아래로 API 묶음(첫 경로 단위), 노란 가지는 외부 호출 */
 const map=document.getElementById('map'),CW=280,GAP=30,TOPY=120;

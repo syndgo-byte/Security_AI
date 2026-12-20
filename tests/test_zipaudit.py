@@ -112,4 +112,9 @@ def test_dast_matches_code_with_live_responses(tmp_path):
     assert {i["key"]: i for i in quiet["dast"]["api"]["items"]}["sqli"]["v"] == "na"
     sast = {x["name"]: x for x in r["sast"]}
     assert sast["적절한 인증 없는 중요 기능"]["cells"][0]["v"] == "mid"  # POST /w 인증 흔적 없음
+    td = {(t["src"], t["name"]): t for t in r["todo"]}
+    sq = td["DAST", "SQL 삽입"]  # 조치 목록: 보낸 요청 · 받은 응답 · 위험 · 고친 예시까지
+    assert sq["v"] == "bad" and sq["locs"][0]["where"].startswith("GET /") and "OperationalError" in sq["locs"][0]["code"]
+    assert sq["risk"] and sq["examples"][0]["after"] and r["todo"][0]["v"] == "bad"
+    assert ".py:" in td["SAST", "적절한 인증 없는 중요 기능"]["locs"][0]["where"]
     assert "__DATA__" not in zipaudit.render(r)

@@ -100,7 +100,7 @@ def run(svc: str, base: str, api: list[dict], passive: bool = False) -> dict:
             a["dast"] = "연결 실패"
         return {"url": base, "error": home.get("note", "연결 실패"), "items": [], "findings": [], "sent": pr.n, "passive": passive}
     pr.fallback = pr.get("__dast_probe_404__")
-    R = {it[4]: {"v": "ok", "why": "", "reqs": [], "hits": []} for it in checklist.DAST}
+    R = {it[4]: {"v": "ok", "why": "", "reqs": [], "hits": [], "evs": []} for it in checklist.DAST}
     findings: list[dict] = []
 
     def log(key, rec):
@@ -109,6 +109,7 @@ def run(svc: str, base: str, api: list[dict], passive: bool = False) -> dict:
     def hit(key, v, why, rec, rule=None, sev="medium", title=""):
         it = R[key]
         it["hits"].append(why)
+        it["evs"].append({"why": why, "req": rec.get("req", ""), "status": rec.get("status"), "body": str(rec.get("body", ""))[:300]})
         if RANK[v] > RANK[it["v"]] or it["v"] in ("ok", "na"):
             it["v"] = v
         if rule:
@@ -234,7 +235,7 @@ def run(svc: str, base: str, api: list[dict], passive: bool = False) -> dict:
             if m := LEAK.search(r["body"]):
                 if key != "leak":
                     R["leak"]["reqs"].append(r)
-                hit("leak", "mid", f"{r['req']} 응답에 '{m.group(0)}'", {"url": base, "req": r["req"]}, "DAST-ERROR-LEAK", "medium", "오류 응답에 내부 정보 노출")
+                hit("leak", "mid", f"{r['req']} 응답에 '{m.group(0)}'", dict(r, url=base), "DAST-ERROR-LEAK", "medium", "오류 응답에 내부 정보 노출")
                 break
 
     if not R["leak"]["hits"]:
@@ -247,7 +248,7 @@ def run(svc: str, base: str, api: list[dict], passive: bool = False) -> dict:
         elif not it["why"]:
             it["why"] = f"요청 {len(it['reqs'])}개를 보냈고 문제 응답 없음"
         items.append({"cat": cat, "name": name, "what": what, "how": how, "attack": attack, "fix": fix, "key": key,
-                      "v": it["v"], "why": it["why"][:400], "hits": it["hits"][:12], "reqs": it["reqs"][:30], "nreq": len(it["reqs"])})
+                      "v": it["v"], "why": it["why"][:400], "hits": it["hits"][:12], "evs": it["evs"][:6], "reqs": it["reqs"][:30], "nreq": len(it["reqs"])})
     return {"url": base, "error": "", "items": items, "findings": list({f["id"]: f for f in findings}.values()),
             "sent": pr.n, "passive": passive}
 
