@@ -1,107 +1,264 @@
-"""동적 진단(DAST) — 폐쇄망 안에서 이미 실행 중인 서비스에 읽기 요청(GET)만 보낸다.
+"""동적 진단(DAST) — 폐쇄망 안에서 이미 실행 중인 서비스에 GET 요청만 보낸다.
 
-- 코드를 실행하지 않는다. 서비스는 담당자가 띄우고 주소만 --url 로 받는다.
-- 요청은 받은 주소에만 보낸다. 쓰기 요청(POST·PUT·PATCH·DELETE)·로그인 시도는 보내지 않는다.
-- SAST 가 찾은 API 를 인증 없이 불러 코드 판정(인증 흔적)과 실제 응답을 맞춰 본다.
+- 코드를 실행하지 않는다. 서비스는 담당자가 띄우고 주소만 --url 로 받는다. 요청은 받은 주소에만 보낸다.
+- 쓰기 요청(POST·PUT·PATCH·DELETE) · 로그인 시도는 보내지 않는다.
+- 기본으로 공격 문자열(따옴표 · 스크립트 표식 · ../)을 넣은 GET 을 보낸다. 데이터는 안 바뀌지만 로그에 공격 시도로 남는다.
+  --passive 면 이 요청은 뺀다.
+- 항목마다 보낸 요청과 받은 응답을 남겨 진단서에 근거로 보여준다.
 """
 from __future__ import annotations
 
 import re
-from urllib.parse import urljoin
+from urllib.parse import quote, urljoin, urlsplit
 
+from . import checklist
 from .findings import Finding, Fix
 from .scanners import web
 
-MAX_PROBES = 200  # 서비스 하나당 API 호출 한도
-# DAST 전용 규칙 → 조항(article 앞부분). 기존 WEB-* 규칙은 조항표에 이미 들어 있다.
-DAST_MAP = {"DAST-AUTH-OPEN": ("2-1 ", "2-2 ", "WEB 불충분한 인가"), "DAST-ERROR-LEAK": ("4-1 ",)}
-LEAK = re.compile(rb"Traceback \(most recent call last\)|File \"[^\"]+\.py\", line \d+|at [\w.$]+\(\w+\.java:\d+\)"
-                  rb"|SQLSTATE\[|ORA-\d{5}|node_modules/|Microsoft OLE DB|Werkzeug Debugger", re.I)
-PATH_VAR = re.compile(r"[{<]|/:\w|\(\?P|[\\^$*+]")
+MAX_REQ = 400  # 서비스 하나당 요청 한도
+LEAK = re.compile(r"Traceback \(most recent call last\)|File \"[^\"]+\.py\", line \d+|at [\w.$]+\(\w+\.java:\d+\)"
+                  r"|node_modules/|Werkzeug Debugger|Microsoft OLE DB", re.I)
+DBERR = re.compile(r"SQLSTATE\[|sqlite3\.\w*Error|OperationalError|ProgrammingError|syntax error at or near|near \"[^\"]*\": syntax error"
+                   r"|You have an error in your SQL syntax|ORA-\d{5}|unterminated quoted string|PSQLException|SQLSyntaxErrorException", re.I)
+VAR = re.compile(r"\{[^}]+\}|<(?:\w+:)?\w+>|(?<=/):\w+|\(\?P<\w+>[^)]*\)")
+XSS_MARK = "zqx7\"'><svg onload=zqx7>"
+TRAV = [("..%2F" * 6 + "etc%2Fpasswd", re.compile(r"root:[^:\n]*:0:0:")),
+        ("..%5C" * 6 + "windows%5Cwin.ini", re.compile(r"\[fonts\]|for 16-bit app support", re.I))]
+ADMIN = ["admin", "admin/", "manager", "console", "actuator", "phpmyadmin/", "adminer.php"]
+DIRS = ["static/", "uploads/", "files/", "media/"]
+DOCS = [("docs", "swagger"), ("redoc", "redoc"), ("openapi.json", '"openapi"'), ("swagger-ui.html", "swagger"), ("v3/api-docs", '"openapi"')]
+RANK = {"na": 0, "ok": 0, "mid": 1, "bad": 2}
+# DAST 전용 규칙 → 종합(법령) 조항. 조항 이름 · 내용에 이 낱말이 있으면 매핑. WEB-* 는 조항표에 이미 있음.
+DAST_MAP = {"DAST-AUTH-OPEN": ("인증 없는", "부적절한 인가", "불충분한 인가"), "DAST-ERROR-LEAK": ("오류 메시지",),
+            "DAST-SQLI": ("SQL",), "DAST-XSS": ("크로스사이트", "스크립트"), "DAST-TRAV": ("경로 조작",), "DAST-ADMIN": ("관리자",)}
 
 
-def _f(svc, rule, sev, title, url, detail, ev, how) -> dict:
-    d = Finding(svc, "dast", rule, sev, title, url, 0, detail, ev, Fix("수동 조치: " + how)).to_dict()
+class Probe:
+    def __init__(self, base: str):
+        self.base, self.n, self.fallback = base, 0, None
+
+    def get(self, path: str, headers: dict | None = None) -> dict:
+        """요청 하나 → 기록(dict). 실패 · 한도 초과도 기록으로 돌려준다."""
+        url = urljoin(self.base, path.lstrip("/"))
+        rec = {"req": "GET /" + url[len(self.base):] if url.startswith(self.base) else "GET " + url, "url": url,
+               "hdr_sent": headers or {}, "status": 0, "ctype": "", "len": 0, "body": "", "raw": "", "headers": {}}
+        if self.n >= MAX_REQ:
+            rec["note"] = "요청 한도 초과로 보내지 않음"
+            return rec
+        self.n += 1
+        try:
+            st, h, body, _ = web.fetch(url, headers, follow=False, limit=32768)
+        except OSError as e:
+            rec["note"] = f"연결 실패: {e}"[:120]
+            return rec
+        text = body.decode("utf-8", "replace")
+        rec.update(status=int(st or 0), ctype=web._h(h, "content-type"), len=len(body), raw=text, headers=h,
+                   body=re.sub(r"\s+", " ", text)[:300])
+        return rec
+
+    def same_as_fallback(self, rec: dict) -> bool:
+        """SPA 처럼 모든 경로에 같은 화면을 주는 서버를 거른다."""
+        f = self.fallback
+        return f is not None and rec["status"] == f["status"] and rec["raw"][:2000] == f["raw"][:2000]
+
+
+def fill(path: str, payload: str | None = None) -> str:
+    """경로 변수: 첫 번째에 payload(없으면 1), 나머지는 1. Django 정규식 기호는 지운다."""
+    first = [True]
+
+    def r(_m):
+        v = payload if payload is not None and first[0] else "1"
+        first[0] = False
+        return v
+    return re.sub(r"[\^$]|\(\?:?|\)\??", "", VAR.sub(r, path))
+
+
+def slim(rec: dict) -> dict:
+    keep = ("set-cookie", "server", "x-powered-by", "content-security-policy", "x-frame-options", "x-content-type-options",
+            "strict-transport-security", "access-control-allow-origin", "access-control-allow-credentials", "location")
+    return {"req": rec["req"], "hdr_sent": rec["hdr_sent"], "status": rec["status"], "ctype": rec["ctype"].split(";")[0],
+            "len": rec["len"], "body": rec["body"], "note": rec.get("note", ""),
+            "headers": {k: ", ".join(v) for k, v in rec["headers"].items() if k in keep}}
+
+
+def _verdict(st: int, rec: dict) -> str:
+    if st in (401, 403):
+        return "차단"
+    if 300 <= st < 400:
+        return "로그인 이동" if re.search(r"login|signin|auth|sso", ",".join(rec["headers"].get("location", [])), re.I) else "이동"
+    if 200 <= st < 300:
+        return "열림"
+    return {0: rec.get("note") or "연결 실패", 404: "없음", 405: "메서드 불가", 422: "입력 필요"}.get(st, "서버 오류" if st >= 500 else str(st))
+
+
+def run(svc: str, base: str, api: list[dict], passive: bool = False) -> dict:
+    base = base if base.endswith("/") else base + "/"
+    pr = Probe(base)
+    home = pr.get("")
+    if home["status"] == 0:
+        for a in api:
+            a["dast"] = "연결 실패"
+        return {"url": base, "error": home.get("note", "연결 실패"), "items": [], "findings": [], "sent": pr.n, "passive": passive}
+    pr.fallback = pr.get("__dast_probe_404__")
+    R = {it[4]: {"v": "ok", "why": "", "reqs": [], "hits": []} for it in checklist.DAST}
+    findings: list[dict] = []
+
+    def log(key, rec):
+        R[key]["reqs"].append(slim(rec))
+
+    def hit(key, v, why, rec, rule=None, sev="medium", title=""):
+        it = R[key]
+        it["hits"].append(why)
+        if RANK[v] > RANK[it["v"]] or it["v"] in ("ok", "na"):
+            it["v"] = v
+        if rule:
+            findings.append(_finding(svc, rule, sev, title or why, rec["url"], why, rec["req"]))
+
+    # 1. 첫 화면 헤더 · 쿠키 · 버전 · TLS (기존 웹 점검 함수 재사용)
+    for k in ("hdr", "cookie", "ver", "tls"):
+        log(k, home)
+    hf = web.check_headers(svc, base, home["headers"], home["raw"].encode())
+    host = urlsplit(base).hostname or ""
+    if base.startswith("https://"):
+        hf += web.check_tls(svc, base)
+    elif host not in web.LOCAL:
+        hf.append(web._f(svc, "WEB-NO-HTTPS", "high", "HTTPS 미사용", base, "주고받는 내용 · 쿠키가 평문으로 오갑니다.", base, "HTTPS 적용"))
+    group = {"WEB-HDR-CSP": "hdr", "WEB-HDR-FRAME": "hdr", "WEB-HDR-NOSNIFF": "hdr", "WEB-COOKIE": "cookie", "WEB-HDR-VERSION": "ver",
+             "WEB-HDR-HSTS": "tls", "WEB-NO-HTTPS": "tls", "WEB-TLS-INVALID": "tls", "WEB-TLS-EXPIRY": "tls"}
+    for f in hf:
+        if k := group.get(f.rule):
+            hit(k, "bad" if checklist.SEV.get(f.severity, 1) >= 3 else "mid", f"{f.title} — {f.evidence}"[:200], home)
+            findings.append(dict(f.to_dict(), src="DAST"))
+    if not base.startswith("https://") and host in web.LOCAL:
+        R["tls"].update(v="na", why="로컬 주소(localhost)라 평문 여부는 판단하지 않음 — 실제 접속 주소로 다시 진단 필요")
+    if not home["headers"].get("set-cookie") and not R["cookie"]["hits"]:
+        R["cookie"].update(v="na", why="첫 화면이 쿠키를 주지 않아 판단 불가 (로그인 후 쿠키는 확인 안 함)")
+
+    # 2. CORS
+    rec = pr.get("", {"Origin": web.PROBE_ORIGIN})
+    log("cors", rec)
+    if ",".join(rec["headers"].get("access-control-allow-origin", [])) == web.PROBE_ORIGIN:
+        cred = "true" in ",".join(rec["headers"].get("access-control-allow-credentials", [])).lower()
+        hit("cors", "bad" if cred else "mid", f"보낸 Origin 을 그대로 허용{' + 인증정보 허용' if cred else ''}", rec,
+            "WEB-CORS-CRED" if cred else "WEB-CORS-REFLECT", "high" if cred else "medium")
+
+    # 3. 노출 파일 · 디렉터리 · 문서 · 관리자
+    for path, rule, sev, title, real in web.EXPOSED[:2]:
+        rec = pr.get(path)
+        log("files", rec)
+        if rec["status"] == 200 and real(rec["raw"].encode()):
+            hit("files", "bad", f"{title}: {path}", rec, rule, sev, title)
+    for d in DIRS:
+        rec = pr.get(d)
+        log("files", rec)
+        if rec["status"] == 200 and re.search(r"Index of /|Directory listing for", rec["raw"], re.I):
+            hit("files", "bad", f"디렉터리 목록 노출: /{d}", rec, "WEB-EXPOSED-GIT", "high", "디렉터리 목록 노출")
+    for path, mark in DOCS:
+        rec = pr.get(path)
+        log("docs", rec)
+        if rec["status"] == 200 and mark in rec["raw"][:4000].lower() and not pr.same_as_fallback(rec):
+            hit("docs", "mid", f"API 문서 열림: /{path}", rec, "WEB-EXPOSED-OPENAPI", "low", "API 문서 공개")
+    for path in ADMIN:
+        rec = pr.get(path)
+        log("admin", rec)
+        if rec["status"] == 200 and not pr.same_as_fallback(rec):
+            login = re.search(r"type=[\"']?password", rec["raw"], re.I)
+            hit("admin", "mid" if login else "bad", f"/{path} 가 로그인 없이 200{' (로그인 화면)' if login else ''}", rec,
+                "DAST-ADMIN", "medium" if login else "high", "관리자 페이지 노출")
+
+    # 4. 인증 · 인가 (SAST 가 찾은 GET API, 경로 변수는 1)
+    gets, seen = [a for a in api if a["method"] in ("GET", "ANY")], {}
+    for a in api:
+        if a["method"] not in ("GET", "ANY"):
+            a["dast"] = "보내지 않음 (쓰기 요청)"
+    for a in gets:
+        p = fill(a["path"])
+        if p not in seen:
+            seen[p] = pr.get(p)
+        rec = seen[p]
+        a["status"], a["dast"] = rec["status"], _verdict(rec["status"], rec)
+        if a["auth"] == "인증 흔적":
+            log("authn", rec)
+            if a["dast"] == "열림":
+                hit("authn", "bad", f"{a['path']} — 코드({a['file']}:{a['line']})엔 인증이 있는데 인증 없이 {rec['status']}", rec,
+                    "DAST-AUTH-OPEN", "high", "코드엔 인증이 있는데 인증 없이 열림")
+        elif a["dast"] == "열림" and "json" in rec["ctype"] and rec["len"] > 2 and not re.search(r"health|status|version|ping|ready|live", a["path"], re.I):
+            log("authz", rec)
+            hit("authz", "mid", f"{a['path']} — 인증 흔적 없이 JSON {rec['len']}바이트 반환 (공개 API 인지 확인)", rec)
+    if not R["authn"]["reqs"]:
+        R["authn"].update(v="na", why="코드에서 인증 흔적이 있는 GET API 를 찾지 못해 시험 대상 없음")
+    if not R["authz"]["reqs"]:
+        R["authz"].update(v="ok", why="인증 흔적 없는 GET API 중 JSON 데이터를 주는 것이 없음")
+
+    # 5. 공격 문자열 (기본 켬)
+    targets = [a for a in gets if a["dast"] not in ("없음",) and a["status"]][:40]
+    var_t = [a for a in targets if VAR.search(a["path"])]
+    if passive:
+        for k in ("sqli", "xss", "trav"):
+            R[k].update(v="na", why="--passive 로 공격 문자열 요청을 보내지 않음")
+    else:
+        # shortcut: 쿼리 이름을 모르니 ?q= 만 넣는다, SAST 에서 함수 인자 이름을 뽑으면 더 정확해짐
+        def tries(payload):
+            for a in var_t:
+                yield a, fill(a["path"], quote(payload, safe=""))
+            for a in targets[:20]:
+                yield a, fill(a["path"]) + "?q=" + quote(payload, safe="")
+        for a, p in tries("1'"):
+            rec = pr.get(p)
+            log("sqli", rec)
+            if m := DBERR.search(rec["raw"]):
+                hit("sqli", "bad", f"{a['path']} 에 1' 를 넣자 DB 오류 노출: {m.group(0)}", rec, "DAST-SQLI", "high", "SQL 삽입 가능성 (DB 오류 노출)")
+            elif rec["status"] >= 500 and seen.get(fill(a["path"]), {}).get("status", 0) < 500:
+                hit("sqli", "mid", f"{a['path']} 에 1' 를 넣자 {rec['status']} 서버 오류 (정상 값은 오류 없음 — 확인 필요)", rec)
+        for a, p in tries(XSS_MARK):
+            rec = pr.get(p)
+            log("xss", rec)
+            if "html" in rec["ctype"] and "<svg onload=zqx7>" in rec["raw"]:
+                hit("xss", "bad", f"{a['path']} — 넣은 <svg onload=…> 가 HTML 응답에 그대로 나옴", rec, "DAST-XSS", "high", "반사형 XSS")
+        for a in var_t:
+            for payload, rx in TRAV:
+                rec = pr.get(fill(a["path"], payload))
+                log("trav", rec)
+                if rx.search(rec["raw"]):
+                    hit("trav", "bad", f"{a['path']} 경로 변수로 서버 파일 내용이 나옴", rec, "DAST-TRAV", "critical", "경로 추적 (파일 읽기)")
+        if not var_t:
+            R["trav"].update(v="na", why="경로 변수가 있는 GET API 가 없어 시험 대상 없음")
+        if not targets:
+            for k in ("sqli", "xss"):
+                R[k].update(v="na", why="응답하는 GET API 가 없어 시험 대상 없음")
+
+    # 6. 오류 정보 노출: 없는 경로 응답 + 지금까지 받은 모든 응답
+    log("leak", pr.fallback)
+    for key, it in list(R.items()):
+        for r in (it["reqs"][:1] if key == "leak" else it["reqs"]):
+            if m := LEAK.search(r["body"]):
+                if key != "leak":
+                    R["leak"]["reqs"].append(r)
+                hit("leak", "mid", f"{r['req']} 응답에 '{m.group(0)}'", {"url": base, "req": r["req"]}, "DAST-ERROR-LEAK", "medium", "오류 응답에 내부 정보 노출")
+                break
+
+    if not R["leak"]["hits"]:
+        R["leak"]["why"] = f"없는 경로 요청 1개와 다른 항목에서 받은 응답 {sum(len(it['reqs']) for it in R.values()) - 1}개에서 스택 트레이스 · 파일 경로 · DB 오류를 찾지 못함"
+    items = []
+    for cat, name, what, how, key, attack, fix in checklist.DAST:
+        it = R[key]
+        if it["hits"]:
+            it["why"] = f"{len(it['hits'])}건: " + " · ".join(it["hits"][:4])
+        elif not it["why"]:
+            it["why"] = f"요청 {len(it['reqs'])}개를 보냈고 문제 응답 없음"
+        items.append({"cat": cat, "name": name, "what": what, "how": how, "attack": attack, "fix": fix, "key": key,
+                      "v": it["v"], "why": it["why"][:400], "hits": it["hits"][:12], "reqs": it["reqs"][:30], "nreq": len(it["reqs"])})
+    return {"url": base, "error": "", "items": items, "findings": list({f["id"]: f for f in findings}.values()),
+            "sent": pr.n, "passive": passive}
+
+
+def _finding(svc, rule, sev, title, url, detail, ev) -> dict:
+    d = Finding(svc, "dast", rule, sev, title, url, 0, detail, ev, Fix("수동 조치: 진단서 조치 참고")).to_dict()
     d["src"] = "DAST"
     return d
 
 
-def verdict(status: int, loc: str) -> str:
-    if status in (401, 403):
-        return "차단"
-    if 300 <= status < 400:
-        return "로그인 이동" if re.search(r"login|signin|auth|sso", loc, re.I) else "이동"
-    if 200 <= status < 300:
-        return "열림"
-    return {404: "없음", 405: "메서드 불가", 422: "입력 필요"}.get(status, "서버 오류" if status >= 500 else str(status))
-
-
-def probe_api(svc: str, base: str, api: list[dict]) -> list[dict]:
-    """api 항목에 dast(판정)·status 를 채우고 발견 목록을 돌려준다."""
-    out, seen = [], {}
-    for a in api:
-        if a["method"] not in ("GET", "ANY"):
-            a["dast"] = "보내지 않음 (쓰기 요청)"
-            continue
-        if PATH_VAR.search(a["path"]):
-            a["dast"] = "보내지 않음 (경로 변수)"
-            continue
-        if a["path"] not in seen:
-            if len(seen) >= MAX_PROBES:
-                a["dast"] = "보내지 않음 (호출 한도)"
-                continue
-            url = urljoin(base, a["path"].lstrip("/"))
-            try:
-                st, h, body, _ = web.fetch(url, follow=False, limit=8192)
-                seen[a["path"]] = (int(st or 0), verdict(int(st or 0), web._h(h, "location")), body, url)
-            except OSError:
-                seen[a["path"]] = (0, "연결 실패", b"", url)
-        st, v, body, url = seen[a["path"]]
-        a["status"], a["dast"] = st, v
-        if v == "열림" and a["auth"] == "인증 흔적":
-            out.append(_f(svc, "DAST-AUTH-OPEN", "high", "코드엔 인증이 있는데 인증 없이 열림", url,
-                          f"인증 정보 없이 GET 했더니 {st}. 코드 {a['file']}:{a['line']} 의 인증 확인이 적용되지 않았을 수 있습니다.",
-                          f"GET {a['path']} → {st}", "해당 경로에 인증 의존성 적용 여부 확인"))
-        if m := LEAK.search(body):
-            out.append(_f(svc, "DAST-ERROR-LEAK", "medium", "응답에 내부 오류 정보 노출", url,
-                          "응답 본문에 스택 트레이스 · 파일 경로 · DB 오류가 보입니다.",
-                          m.group(0).decode("utf-8", "replace"), "운영 모드에서 일반 오류 문구만 반환"))
-    return list({f["id"]: f for f in out}.values())
-
-
-def probe_site(svc: str, base: str) -> list[dict]:
-    """보안 헤더 · TLS · CORS · 노출 경로 (기존 웹 점검) + /docs · 없는 경로 오류 응답. 연결 실패면 OSError."""
-    out = [dict(f.to_dict(), src="DAST") for f in web.scan_site(svc, base)]
-    for path, ok in (("docs", lambda b: b"swagger" in b.lower()), ("__dast_probe_404__", None)):
-        url = urljoin(base, path)
-        try:
-            st, _, body, _ = web.fetch(url, follow=False, limit=8192)
-        except OSError:
-            continue
-        if ok and st == 200 and ok(body):
-            out.append(_f(svc, "WEB-EXPOSED-OPENAPI", "low", "API 문서 화면 공개 (/docs)", url,
-                          "누구나 API 목록과 입력 형식을 볼 수 있습니다.", "/docs", "운영에서 docs_url=None 또는 접근 제한"))
-        if ok is None and (m := LEAK.search(body)):
-            out.append(_f(svc, "DAST-ERROR-LEAK", "medium", "오류 응답에 내부 정보 노출", url,
-                          "없는 경로 요청의 응답에 스택 트레이스 · 파일 경로가 보입니다.",
-                          m.group(0).decode("utf-8", "replace"), "운영 모드에서 일반 오류 문구만 반환"))
-    return out
-
-
-def run(svc: str, base: str, api: list[dict]) -> dict:
-    base = base if base.endswith("/") else base + "/"
-    try:
-        fs = probe_site(svc, base)
-    except OSError as e:
-        for a in api:
-            a["dast"] = "연결 실패"
-        return {"url": base, "error": f"연결 실패: {e}"[:200], "findings": []}
-    fs += probe_api(svc, base, api)
-    sent = sum(1 for a in api if "status" in a)
-    return {"url": base, "error": "", "findings": fs, "sent": sent}
-
-
 def rules_for(clause: dict) -> list[str]:
-    """조항의 동적 확인 규칙: 기존 WEB-* + DAST 전용 규칙."""
-    return [r for r in clause["rules"] if r.startswith("WEB-")] + \
-           [r for r, arts in DAST_MAP.items() if clause["article"].startswith(arts)]
+    """종합(법령) 조항의 동적 확인 규칙: 기존 WEB-* + 조항 이름에 맞는 DAST 전용 규칙."""
+    text = clause["article"] + " " + clause.get("title", "")
+    return [r for r in clause["rules"] if r.startswith("WEB-")] + [r for r, kw in DAST_MAP.items() if any(k in text for k in kw)]

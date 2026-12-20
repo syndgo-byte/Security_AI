@@ -18,7 +18,7 @@ import zipfile
 from collections import Counter
 from pathlib import Path, PurePosixPath
 
-from . import dast, engine
+from . import checklist, dast, engine
 from .walk import iter_files
 
 MAX_TOTAL = 500 * 1024 * 1024  # 압축 해제 총량 (압축 폭탄 방지)
@@ -187,7 +187,7 @@ def map_urls(urls: list[str], names: list[str]) -> dict[str, str]:
     return out
 
 
-def audit(zpath: Path, offline: bool = False, urls: list[str] | None = None) -> dict:
+def audit(zpath: Path, offline: bool = False, urls: list[str] | None = None, passive: bool = False) -> dict:
     tmp = Path(tempfile.mkdtemp(prefix="zipaudit-"))
     try:
         nfiles = safe_extract(zpath, tmp)
@@ -204,11 +204,13 @@ def audit(zpath: Path, offline: bool = False, urls: list[str] | None = None) -> 
                 f["code"] = snippet(root, f["file"], f["line"]) if f.get("line") else ""
             per[name] = fs
             api, hosts, langs = extract_api(root)
+            for a in api:
+                a["code"] = snippet(root, a["file"], a["line"], 3)
             info[name] = {"dir": root.relative_to(base).as_posix().replace(".", "(최상위)", 1) if root == base else root.relative_to(base).as_posix(), "api": api, "outbound": hosts, "langs": langs,
                           "deps": [p.name for p in root.iterdir() if p.name in DEP_FILES]}
-        dper = {n: dast.run(n, u, info[n]["api"]) for n, u in targets.items()}
+        dper = {n: dast.run(n, u, info[n]["api"], passive) for n, u in targets.items()}
         return {"zip": zpath.name, "files": nfiles, "offline": offline, "services": info, "findings": per,
-                "dast": dper, "diag": judge(clauses, laws, per, dper),
+                "dast": dper, "sast": checklist.sast_items(per, info), "diag": judge(clauses, laws, per, dper),
                 "when": datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).strftime("%Y-%m-%d %H:%M")}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -220,13 +222,13 @@ def render(result: dict) -> str:
     return tpl.replace("__DATA__", data)
 
 
-def main(zip_path: str, out: str | None, offline: bool, urls: list[str] | None = None) -> int:
+def main(zip_path: str, out: str | None, offline: bool, urls: list[str] | None = None, passive: bool = False) -> int:
     z = Path(zip_path)
     if not zipfile.is_zipfile(z):
         print(f"zip 파일이 아님: {z}", file=sys.stderr)
         return 2
     try:
-        r = audit(z, offline, urls)
+        r = audit(z, offline, urls, passive)
     except ValueError as e:
         print(str(e), file=sys.stderr)
         return 2

@@ -62,9 +62,19 @@ def test_dast_matches_code_with_live_responses(tmp_path):
 
     class H(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
+            from urllib.parse import unquote
+            u = unquote(self.path)
+            if u.startswith("/v1/partner/items/"):
+                return self._send(500, b"sqlite3.OperationalError: near \"'\": syntax error") if "'" in u else self._send(200, b'{"i":1}', "application/json")
+            if u.startswith("/v1/partner/find"):
+                return self._send(200, ("<html>" + u + "</html>").encode(), "text/html")
             code, body = {"/v1/partner/me": (200, b'{"me":1}'), "/locked": (401, b"no"),
                           "/docs": (200, b"<html>swagger-ui</html>")}.get(self.path, (404, b'Traceback (most recent call last):\n  File "/app/x.py", line 3'))
+            self._send(code, body)
+
+        def _send(self, code, body, ctype="text/plain"):
             self.send_response(code)
+            self.send_header("Content-Type", ctype)
             self.end_headers()
             self.wfile.write(body)
 
@@ -79,11 +89,13 @@ def test_dast_matches_code_with_live_responses(tmp_path):
     try:
         z = make_zip(tmp_path, {"api/requirements.txt": "fastapi\n",
                                 "api/routes/partner.py": 'router = APIRouter(prefix="/partner")\nME = Depends(require("hall"))\n@router.get("/me")\ndef me(user=ME):\n    pass\n'
-                                                         '@router.get("/locked", dependencies=[Depends(require_admin)])\ndef l(): pass\n@router.post("/w")\ndef w(): pass\n',
+                                                         '@router.get("/locked", dependencies=[Depends(require_admin)])\ndef l(): pass\n@router.post("/w")\ndef w(): pass\n'
+                                                         '@router.get("/items/{q}")\ndef it(q): pass\n@router.get("/find")\ndef fd(): pass\n',
                                 "api/app.py": 'app.include_router(partner.router, prefix="/v1")\n'})
         with pytest.raises(ValueError, match="없는 서비스"):
             zipaudit.audit(z, offline=True, urls=["nope=http://127.0.0.1:1"])
         r = zipaudit.audit(z, offline=True, urls=[f"http://127.0.0.1:{srv.server_port}"])
+        quiet = zipaudit.audit(z, offline=True, urls=[f"http://127.0.0.1:{srv.server_port}"], passive=True)
     finally:
         srv.shutdown()
     api = {a["path"]: a for a in r["services"]["api"]["api"]}
@@ -94,4 +106,10 @@ def test_dast_matches_code_with_live_responses(tmp_path):
     cell = authz["cells"][0]
     assert cell[0] == "na" and cell[3] == "bad"
     assert any(c[6] for row in r["diag"] for c in row["cells"])  # 코드 양호인데 실제 발견
+    items = {i["key"]: i for i in r["dast"]["api"]["items"]}
+    assert items["sqli"]["v"] == "bad" and items["xss"]["v"] == "bad" and items["authn"]["v"] == "bad"
+    assert items["sqli"]["reqs"] and items["sqli"]["reqs"][0]["req"].startswith("GET /")
+    assert {i["key"]: i for i in quiet["dast"]["api"]["items"]}["sqli"]["v"] == "na"
+    sast = {x["name"]: x for x in r["sast"]}
+    assert sast["적절한 인증 없는 중요 기능"]["cells"][0]["v"] == "mid"  # POST /w 인증 흔적 없음
     assert "__DATA__" not in zipaudit.render(r)

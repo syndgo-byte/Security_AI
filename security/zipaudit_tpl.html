@@ -38,23 +38,35 @@ tr.dt>td{background:#17181b;padding:12px 14px}
 pre{margin:4px 0 0;padding:8px;background:#121315;border:1px solid var(--line);border-radius:6px;font:12px/1.45 var(--mono);color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
 .src{font:600 11px var(--mono);color:var(--sl);margin-right:4px}.diff{display:inline-block;font-size:11.5px;font-weight:600;color:var(--bad);border:1px solid var(--bad);border-radius:5px;padding:0 6px;margin-left:4px}
 .dv-열림{color:var(--mid)}.dv-bad{color:var(--bad)}.dv-차단,.dv-로그인{color:var(--ok)}
+nav.toc{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}nav.toc a{font-size:13px;color:var(--acc);text-decoration:none;border:1px solid var(--line);border-radius:6px;padding:3px 10px}
+.kv{display:grid;grid-template-columns:96px 1fr;gap:4px 12px;font-size:13px;margin-bottom:10px}.kv b{color:var(--sl);font-weight:600}
+table.rq{table-layout:fixed;font-size:12px;margin-top:6px}table.rq td,table.rq th{padding:5px 8px}table.rq code{font-size:12px}
+.atk{display:inline-block;font-size:11px;color:var(--mid);border:1px solid #4a3d22;border-radius:5px;padding:0 6px;margin-left:6px}
+h3.sub{font-size:13px;color:var(--sl);margin:14px 0 8px;font-weight:600}
 .rule{font-size:12.5px;color:var(--sl);margin:0 0 10px}.rule .b{margin:0 4px 0 10px}.rule .b:first-child{margin-left:0}
 </style>
 </head>
 <body>
-<header><div class="wrap"><h1>소스 코드 보안 진단서</h1><div class="meta" id="meta"></div></div></header>
+<header><div class="wrap"><h1>소스 코드 보안 진단서</h1><div class="meta" id="meta"></div>
+<nav class="toc"><a href="#s-map">계통도</a><a href="#s-api">API 목록</a><a href="#s-sast">1. 정적 진단 (SAST)</a><a href="#s-dast">2. 동적 진단 (DAST)</a><a href="#s-law">3. 종합 (법령 · 기준)</a></nav></div></header>
 <section><div class="wrap"><div class="kpi" id="kpi"></div></div></section>
-<section><div class="wrap"><h2>서비스 계통도</h2><div class="box"><svg id="map" role="img" aria-label="서비스 계통도"></svg></div></div></section>
-<section><div class="wrap"><h2>API 목록</h2><div class="ctl" id="sf"></div>
+<section id="s-map"><div class="wrap"><h2>서비스 계통도</h2><div class="box"><svg id="map" role="img" aria-label="서비스 계통도"></svg></div></div></section>
+<section id="s-api"><div class="wrap"><h2>API 목록</h2><div class="ctl" id="sf"></div>
 <div class="box"><table id="api"><colgroup></colgroup><thead></thead><tbody></tbody></table></div></div></section>
-<section><div class="wrap"><h2>보안 진단 결과</h2>
+<section id="s-sast"><div class="wrap"><h2>1. 정적 진단 (SAST) — 소스 코드를 읽어서 점검</h2>
+<p class="rule">기준: KISA 소프트웨어 보안약점 진단가이드 분류 · 코드는 실행하지 않음<span class="b b-bad">취약</span>심각 · 높음 발견<span class="b b-mid">부분</span>중간 · 낮음 발견 (확인 필요)<span class="b b-ok">양호</span>점검 범위에서 발견 없음<span class="b b-na">판단 불가</span>점검할 파일 · 대상 없음 — 항목을 누르면 점검 방법 · 범위 · 발견 코드</p>
+<div class="box"><table id="sast"><thead></thead><tbody></tbody></table></div></div></section>
+<section id="s-dast"><div class="wrap"><h2>2. 동적 진단 (DAST) — 실행 중인 서비스에 요청을 보내 점검</h2>
+<p class="rule" id="dast-note"></p>
+<div class="box"><table id="dast"><thead></thead><tbody></tbody></table></div></div></section>
+<section id="s-law"><div class="wrap"><h2>3. 종합 — 법령 · 기준 조항별</h2>
 <p class="rule"><span class="b b-bad">취약</span>심각 · 높음 발견<span class="b b-mid">부분</span>중간 · 낮음 발견<span class="b b-ok">양호</span>해당 규칙으로 찾은 것 없음<span class="b b-na">수동</span>자동 판정 규칙 없음<span id="lgd"></span> — 조항을 누르면 근거</p>
 <div class="box"><table id="diag"><thead></thead><tbody></tbody></table></div></div></section>
 <script>
 {
 const R=__DATA__;
 const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const SV=Object.keys(R.services),W={ok:'양호',mid:'부분',bad:'취약',na:'수동'};
+const SV=Object.keys(R.services),W={ok:'양호',mid:'부분',bad:'취약',na:'수동'},W2={...W,na:'판단 불가'};
 const PAL=['#7aa2c7','#a08ac9','#6fb5ad','#c98a8a','#9fb46b','#c79a6b'],COL=Object.fromEntries(SV.map((s,i)=>[s,PAL[i%PAL.length]]));
 const ALL=SV.flatMap(s=>R.services[s].api.map(a=>({...a,svc:s})));
 const seg=p=>'/'+((p||'/').split('/').filter(Boolean)[0]||'');
@@ -114,8 +126,37 @@ document.querySelector('#diag tbody').innerHTML=laws.map(l=>{const rs=R.diag.fil
  return `<tr><td><button type="button" class="rx" aria-expanded="false" aria-controls="d${i}">${e(r.article)}</button><small>${e(r.title)}</small></td>${r.cells.map(c=>`<td>${cellH(c)}</td>`).join('')}</tr>
  <tr class="dt" id="d${i}" hidden><td colspan="${SV.length+1}"><div class="muted">코드 규칙: ${r.rules.length?r.rules.map(x=>`<code>${e(x)}</code>`).join(' · '):'없음'}${HD?` · 실제 응답 규칙: ${r.drules.length?r.drules.map(x=>`<code>${e(x)}</code>`).join(' · '):'없음'}`:''}</div>
  <div class="dg">${r.cells.map((c,j)=>`<div class="dc"><h4>${e(SV[j])}</h4>${cellH(c)}${c[2].map(fH).join('')}${c.length>3?c[5].map(fH).join(''):''}</div>`).join('')}</div></td></tr>`}).join('')}).join('');
-document.querySelector('#diag tbody').addEventListener('click',ev=>{const b=ev.target.closest('button.rx');if(!b)return;const o=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',o);document.getElementById(b.getAttribute('aria-controls')).hidden=!o});
+document.addEventListener('click',ev=>{const b=ev.target.closest('button.rx');if(!b)return;const o=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',o);document.getElementById(b.getAttribute('aria-controls')).hidden=!o});
 addEventListener('claude:export',ev=>ev.detail.setRows('#diag',R.diag.map(r=>({법령:r.law,조항:r.article,내용:r.title,...Object.fromEntries(SV.map((s,j)=>{const c=r.cells[j];return[s,W[c[0]]+' · '+c[1]+(c.length>3?` / 실제 ${W[c[3]]} · ${c[4]}${c[6]?' (불일치)':''}`:'')]}))}))));
+
+/* 1. SAST: 분류별 항목 × 서비스 */
+const vb=(v,t)=>`<span class="b b-${v}">${W2[v]}</span>${t?`<small>${e(t)}</small>`:''}`;
+const fixH=t=>`<div class="ev"><b>조치</b> ${e(t)}</div>`;
+document.querySelector('#sast thead').innerHTML=`<tr><th style="width:30%">항목</th>${SV.map(s=>`<th>${e(s)}</th>`).join('')}</tr>`;
+let si=0;
+document.querySelector('#sast tbody').innerHTML=[...new Set(R.sast.map(x=>x.cat))].map(c=>`<tr class="ar"><td colspan="${SV.length+1}">${e(c)}</td></tr>`+R.sast.filter(x=>x.cat===c).map(x=>{const i=si++;
+ return `<tr><td><button type="button" class="rx" aria-expanded="false" aria-controls="sa${i}">${e(x.name)}</button><small>${e(x.what)}</small></td>${x.cells.map(c=>`<td>${vb(c.v,c.why)}</td>`).join('')}</tr>
+ <tr class="dt" id="sa${i}" hidden><td colspan="${SV.length+1}"><div class="kv"><b>점검 내용</b><span>${e(x.what)}</span><b>점검 방법</b><span>${e(x.how)}</span><b>적용 규칙</b><span>${x.rules.map(r=>`<code>${e(r)}</code>`).join(' · ')||'—'}</span></div>
+ <div class="dg">${x.cells.map((c,j)=>`<div class="dc"><h4>${e(SV[j])} ${vb(c.v)}</h4><div class="muted">점검 범위: ${e(c.scope)}</div><div class="muted">판정 이유: ${e(c.why)}</div>${c.hits.map(fH).join('')}${c.more?`<div class="muted">외 ${c.more}건</div>`:''}</div>`).join('')}</div>${fixH(x.fix)}</td></tr>`}).join('')).join('');
+addEventListener('claude:export',ev=>ev.detail.setRows('#sast',R.sast.map(x=>({분류:x.cat,항목:x.name,'점검 방법':x.how,...Object.fromEntries(SV.map((s,j)=>[s,W2[x.cells[j].v]+' · '+x.cells[j].why])),조치:x.fix}))));
+
+/* 2. DAST: 항목 × 동적 진단한 서비스, 근거 = 보낸 요청 · 받은 응답 */
+const DV=Object.keys(DS);
+const note=document.getElementById('dast-note');
+if(!DV.length){note.innerHTML='동적 진단을 하지 않음 — <code>--url 이름=http://주소</code> 로 이미 실행 중인 서비스 주소를 주면 진행 (GET 요청만 보냄)';document.getElementById('dast').closest('.box').hidden=true}
+else{
+ note.innerHTML=`기준: KISA 주요정보통신기반시설 웹 취약점 점검 항목 · GET 요청만, 쓰기 요청 · 로그인 시도 안 보냄 · ${DV.map(s=>`${e(s)} ${e(DS[s].url)} 요청 ${DS[s].sent??0}개${DS[s].passive?' (공격 문자열 끔)':''}`).join(' · ')}<span class="b b-bad">취약</span>공격이 통함 · 보호 없음<span class="b b-mid">부분</span>확인 필요<span class="b b-ok">양호</span>보낸 요청에서 문제 없음<span class="b b-na">판단 불가</span>시험 대상 없음 · 연결 실패`;
+ const base=DS[DV[0]].items.length?DS[DV[0]].items:(DS[DV.find(s=>DS[s].items.length)]||{items:[]}).items;
+ const cellOf=(s,k)=>DS[s].error?{v:'na',why:DS[s].error,reqs:[],hits:[],nreq:0}:DS[s].items.find(x=>x.key===k);
+ const rqH=rs=>rs.length?`<table class="rq"><colgroup><col style="width:34%"><col style="width:8%"><col style="width:14%"><col style="width:8%"><col></colgroup><thead><tr><th>보낸 요청</th><th>상태</th><th>형식</th><th>길이</th><th>받은 응답 (헤더 · 본문 앞부분)</th></tr></thead><tbody>${rs.map(r=>`<tr><td><code>${e(r.req)}</code>${Object.keys(r.hdr_sent||{}).length?`<small>${e(Object.entries(r.hdr_sent).map(([k,v])=>k+': '+v).join(' · '))}</small>`:''}</td><td>${r.status||'—'}</td><td class="muted">${e(r.ctype)}</td><td class="muted">${r.len}</td><td class="muted">${e(r.note||'')}${Object.entries(r.headers||{}).map(([k,v])=>`<div><code>${e(k)}: ${e(v.slice(0,140))}</code></div>`).join('')}<div>${e(r.body.slice(0,200))}</div></td></tr>`).join('')}</tbody></table>`:'<div class="muted">보낸 요청 없음</div>';
+ document.querySelector('#dast thead').innerHTML=`<tr><th style="width:30%">항목</th>${DV.map(s=>`<th>${e(s)}</th>`).join('')}</tr>`;
+ let di=0;
+ document.querySelector('#dast tbody').innerHTML=[...new Set(base.map(x=>x.cat))].map(c=>`<tr class="ar"><td colspan="${DV.length+1}">${e(c)}</td></tr>`+base.filter(x=>x.cat===c).map(x=>{const i=di++;
+  return `<tr><td><button type="button" class="rx" aria-expanded="false" aria-controls="da${i}">${e(x.name)}</button>${x.attack?'<span class="atk">공격 문자열</span>':''}<small>${e(x.what)}</small></td>${DV.map(s=>{const c=cellOf(s,x.key);return`<td>${vb(c.v,c.why)}</td>`}).join('')}</tr>
+  <tr class="dt" id="da${i}" hidden><td colspan="${DV.length+1}"><div class="kv"><b>점검 내용</b><span>${e(x.what)}</span><b>점검 방법</b><span>${e(x.how)}</span></div>
+  ${DV.map(s=>{const c=cellOf(s,x.key);return`<div class="dc" style="margin-bottom:10px"><h4>${e(s)} ${vb(c.v)}</h4><div class="muted">판정 이유: ${e(c.why)}</div>${c.hits.length?`<ul class="muted">${c.hits.map(h=>`<li>${e(h)}</li>`).join('')}</ul>`:''}<h3 class="sub">근거: 보낸 요청 ${c.nreq}개${c.nreq>c.reqs.length?` 중 ${c.reqs.length}개 표시`:''}</h3>${rqH(c.reqs)}</div>`}).join('')}${fixH(x.fix)}</td></tr>`}).join('')).join('');
+ addEventListener('claude:export',ev=>ev.detail.setRows('#dast',base.map(x=>({분류:x.cat,항목:x.name,'점검 방법':x.how,...Object.fromEntries(DV.map(s=>{const c=cellOf(s,x.key);return[s,W2[c.v]+' · '+c.why]})),조치:x.fix}))));
+}
 }
 </script>
 </body>
