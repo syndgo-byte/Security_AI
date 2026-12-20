@@ -36,6 +36,8 @@ tr.dt>td{background:#17181b;padding:12px 14px}
 .dc{border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--p)}.dc h4{margin:0 0 6px;font-size:13px}
 .ev{font-size:12.5px;color:var(--sl);margin-top:8px}.ev b{color:var(--ink);font:600 12px var(--mono)}
 pre{margin:4px 0 0;padding:8px;background:#121315;border:1px solid var(--line);border-radius:6px;font:12px/1.45 var(--mono);color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+.src{font:600 11px var(--mono);color:var(--sl);margin-right:4px}.diff{display:inline-block;font-size:11.5px;font-weight:600;color:var(--bad);border:1px solid var(--bad);border-radius:5px;padding:0 6px;margin-left:4px}
+.dv-열림{color:var(--mid)}.dv-bad{color:var(--bad)}.dv-차단,.dv-로그인{color:var(--ok)}
 .rule{font-size:12.5px;color:var(--sl);margin:0 0 10px}.rule .b{margin:0 4px 0 10px}.rule .b:first-child{margin-left:0}
 </style>
 </head>
@@ -44,10 +46,9 @@ pre{margin:4px 0 0;padding:8px;background:#121315;border:1px solid var(--line);b
 <section><div class="wrap"><div class="kpi" id="kpi"></div></div></section>
 <section><div class="wrap"><h2>서비스 계통도</h2><div class="box"><svg id="map" role="img" aria-label="서비스 계통도"></svg></div></div></section>
 <section><div class="wrap"><h2>API 목록</h2><div class="ctl" id="sf"></div>
-<div class="box"><table id="api"><colgroup><col style="width:14%"><col style="width:9%"><col style="width:33%"><col style="width:14%"><col></colgroup>
-<thead><tr><th>서비스</th><th>메서드</th><th>경로</th><th>인증</th><th>위치</th></tr></thead><tbody></tbody></table></div></div></section>
+<div class="box"><table id="api"><colgroup></colgroup><thead></thead><tbody></tbody></table></div></div></section>
 <section><div class="wrap"><h2>보안 진단 결과</h2>
-<p class="rule"><span class="b b-bad">취약</span>심각 · 높음 발견<span class="b b-mid">부분</span>중간 · 낮음 발견<span class="b b-ok">양호</span>해당 규칙으로 찾은 것 없음<span class="b b-na">수동</span>자동 판정 규칙 없음 — 조항을 누르면 근거</p>
+<p class="rule"><span class="b b-bad">취약</span>심각 · 높음 발견<span class="b b-mid">부분</span>중간 · 낮음 발견<span class="b b-ok">양호</span>해당 규칙으로 찾은 것 없음<span class="b b-na">수동</span>자동 판정 규칙 없음<span id="lgd"></span> — 조항을 누르면 근거</p>
 <div class="box"><table id="diag"><thead></thead><tbody></tbody></table></div></div></section>
 <script>
 {
@@ -58,8 +59,12 @@ const PAL=['#7aa2c7','#a08ac9','#6fb5ad','#c98a8a','#9fb46b','#c79a6b'],COL=Obje
 const ALL=SV.flatMap(s=>R.services[s].api.map(a=>({...a,svc:s})));
 const seg=p=>'/'+((p||'/').split('/').filter(Boolean)[0]||'');
 const cnt={bad:0,mid:0,ok:0,na:0};R.diag.forEach(r=>r.cells.forEach(c=>cnt[c[0]]++));
-document.getElementById('meta').textContent=`${R.zip} · 진단일 ${R.when}${R.offline?' · 의존성 CVE 조회 안 함':''}`;
-document.getElementById('kpi').innerHTML=[['파일',R.files],['서비스',SV.length],['API',ALL.length],['취약',cnt.bad],['부분',cnt.mid],['양호',cnt.ok]].map(([k,v])=>`<div><b>${v}</b><span>${k}</span></div>`).join('');
+const DS=R.dast||{},HD=Object.keys(DS).length>0,dv=a=>a.dast||'',dk=v=>v.split(' ')[0];
+const diffN=R.diag.reduce((n,r)=>n+r.cells.filter(c=>c[6]).length,0),openN=ALL.filter(a=>a.dast==='열림'&&a.auth==='인증 흔적').length;
+const gstat=(s,g)=>{const xs=R.services[s].api.filter(a=>seg(a.path)===g&&a.status);if(!xs.length)return null;
+ return xs.some(a=>a.dast==='열림'&&a.auth==='인증 흔적')?'#d06a6a':xs.every(a=>/차단|로그인/.test(a.dast))?'#6fbf8e':'#d6a95a'};
+document.getElementById('meta').textContent=`${R.zip} · 진단일 ${R.when}${R.offline?' · 의존성 CVE 조회 안 함':''}${HD?' · 동적 진단 '+Object.entries(DS).map(([k,v])=>k+' '+v.url).join(', '):' · 동적 진단 안 함 (--url 없음)'}`;
+document.getElementById('kpi').innerHTML=[['파일',R.files],['서비스',SV.length],['API',ALL.length],['취약',cnt.bad],['부분',cnt.mid],['양호',cnt.ok],...(HD?[['실제 호출 API',ALL.filter(a=>a.status).length],['인증 없이 열림',openN],['코드·실제 불일치',diffN]]:[])].map(([k,v])=>`<div><b>${v}</b><span>${k}</span></div>`).join('');
 
 /* 계통도: 맨 위 압축 파일 → 서비스 상자 → 아래로 API 묶음(첫 경로 단위), 노란 가지는 외부 호출 */
 const map=document.getElementById('map'),CW=280,GAP=30,TOPY=120;
@@ -67,7 +72,7 @@ const groups=s=>{const m=new Map();R.services[s].api.forEach(a=>{const g=seg(a.p
 let H=TOPY+120;
 const cols=SV.map((s,i)=>{const g=groups(s),gs=g.slice(0,8),o=R.services[s].outbound.slice(0,5),x=20+i*(CW+GAP);
  const h=TOPY+110+(gs.length+(g.length>8?1:0)+o.length)*40;H=Math.max(H,h);return{s,x,g,gs,o}});
-const Wd=Math.max(900,20+SV.length*(CW+GAP));map.setAttribute('viewBox',`0 0 ${Wd} ${H}`);map.style.minWidth=Math.min(Wd,1400)+'px';
+if(HD)H+=24;const Wd=Math.max(900,20+SV.length*(CW+GAP));map.setAttribute('viewBox',`0 0 ${Wd} ${H}`);map.style.minWidth=Math.min(Wd,1400)+'px';
 const mx=Math.max(1,...cols.flatMap(c=>c.gs.map(g=>g[1])));
 let svg=`<rect x="${Wd/2-140}" y="16" width="280" height="44" rx="8" fill="#22242a" stroke="#2c2e34"/><text x="${Wd/2}" y="43" text-anchor="middle" fill="#d9dbe0" font-size="14" font-weight="600">${e(R.zip)}</text>`;
 cols.forEach(({s,x,g,gs,o})=>{const cx=x+CW/2,info=R.services[s],c=COL[s];
@@ -75,37 +80,42 @@ cols.forEach(({s,x,g,gs,o})=>{const cx=x+CW/2,info=R.services[s],c=COL[s];
  svg+=`<rect x="${x}" y="${TOPY}" width="${CW}" height="74" rx="9" fill="#1b1c20" stroke="${c}" stroke-width="1.5"/>
  <text x="${x+14}" y="${TOPY+24}" fill="#d9dbe0" font-size="15" font-weight="700">${e(s)}</text>
  <text x="${x+14}" y="${TOPY+44}" fill="#7d828d" font-size="12">${e(info.dir)} · ${e(Object.keys(info.langs).slice(0,3).join(', ')||'언어 미확인')}</text>
- <text x="${x+14}" y="${TOPY+62}" fill="#7d828d" font-size="12">API ${info.api.length} · ${e(info.deps.join(', ')||'의존성 파일 없음')}</text>`;
- let y=TOPY+96;const leaf=(t,n,col,w)=>{svg+=`<path d="M${x+18} ${y-22} V${y+14} H${x+34}" fill="none" stroke="${col}" stroke-opacity=".6"/>
-  <rect x="${x+34}" y="${y}" width="${CW-34}" height="30" rx="6" fill="#202227" stroke="#2c2e34"/>
+ <text x="${x+14}" y="${TOPY+62}" fill="#7d828d" font-size="12">API ${info.api.length} · ${e(info.deps.join(', ')||'의존성 파일 없음')}${DS[s]?' · 실제 '+e(DS[s].error?'연결 실패':DS[s].url.replace(/^https?:\/\//,'').replace(/\/$/,'')):''}</text>`;
+ let y=TOPY+96;const leaf=(t,n,col,w,st)=>{svg+=`<path d="M${x+18} ${y-22} V${y+14} H${x+34}" fill="none" stroke="${col}" stroke-opacity=".6"/>
+  <rect x="${x+34}" y="${y}" width="${CW-34}" height="30" rx="6" fill="#202227" stroke="${st||'#2c2e34'}" stroke-width="${st?1.5:1}"/>
   <text x="${x+44}" y="${y+19}" fill="#d9dbe0" font-size="12.5">${e(t.length>22?t.slice(0,21)+'…':t)}</text>
   ${n!=null?`<rect x="${x+CW-74}" y="${y+12}" width="${40*w}" height="5" rx="2" fill="${col}" fill-opacity=".7"/><text x="${x+CW-10}" y="${y+19}" text-anchor="end" fill="#7d828d" font-size="12">${n}</text>`:''}`;y+=40};
- gs.forEach(([k,n])=>leaf(k,n,c,n/mx));if(g.length>8)leaf(`그 외 ${g.length-8}묶음`,g.slice(8).reduce((a,b)=>a+b[1],0),c,0);
+ gs.forEach(([k,n])=>leaf(k,n,c,n/mx,gstat(s,k)));if(g.length>8)leaf(`그 외 ${g.length-8}묶음`,g.slice(8).reduce((a,b)=>a+b[1],0),c,0);
  o.forEach(h=>leaf('↗ '+h,null,'#c9b458',0))});
+if(HD)svg+=`<text x="20" y="${H-14}" font-size="12" fill="#7d828d">실제 응답 테두리: <tspan fill="#6fbf8e">차단</tspan> · <tspan fill="#d6a95a">일부 열림</tspan> · <tspan fill="#d06a6a">인증 흔적인데 열림</tspan></text>`;
 map.innerHTML=svg;
 
 /* API 표 */
 let fs='전체',q='';
 const sf=document.getElementById('sf');
+document.querySelector('#api colgroup').innerHTML=(HD?[11,7,29,10,17]:[14,9,33,14]).map(w=>`<col style="width:${w}%">`).join('')+'<col>';
+document.querySelector('#api thead').innerHTML=`<tr><th>서비스</th><th>메서드</th><th>경로</th><th>코드 인증</th>${HD?'<th>실제 응답</th>':''}<th>위치</th></tr>`;
 const drawApi=()=>{sf.innerHTML=['전체',...SV].map(n=>`<button type="button" data-n="${e(n)}" aria-pressed="${n===fs}">${e(n)}</button>`).join('')+`<input type="search" placeholder="경로 · 파일 검색" aria-label="API 검색" value="${e(q)}">`;
  const hit=ALL.filter(a=>(fs==='전체'||a.svc===fs)&&(!q||(a.path+' '+a.file).toLowerCase().includes(q)));
- document.querySelector('#api tbody').innerHTML=hit.length?hit.map(a=>`<tr><td>${e(a.svc)}</td><td><span class="m m-${e(a.method)}">${e(a.method)}</span></td><td><code>${e(a.path)}</code></td><td class="muted">${e(a.auth)}</td><td class="muted"><code>${e(a.file)}:${a.line}</code></td></tr>`).join(''):'<tr><td colspan="5" class="muted">찾은 라우트 없음</td></tr>'};
+ document.querySelector('#api tbody').innerHTML=hit.length?hit.map(a=>`<tr><td>${e(a.svc)}</td><td><span class="m m-${e(a.method)}">${e(a.method)}</span></td><td><code>${e(a.path)}</code></td><td class="muted">${e(a.auth)}</td>${HD?`<td><span class="muted dv-${a.dast==='열림'&&a.auth==='인증 흔적'?'bad':e(dk(dv(a)))}">${e(dv(a)||'—')}${a.status?' · '+a.status:''}</span></td>`:''}<td class="muted"><code>${e(a.file)}:${a.line}</code></td></tr>`).join(''):`<tr><td colspan="${HD?6:5}" class="muted">찾은 라우트 없음</td></tr>`};
 sf.addEventListener('click',ev=>{const b=ev.target.closest('button');if(b){fs=b.dataset.n;drawApi()}});
 sf.addEventListener('input',ev=>{q=ev.target.value.toLowerCase();const p=ev.target.selectionStart;drawApi();const i=sf.querySelector('input');i.focus();i.setSelectionRange(p,p)});
 drawApi();
-addEventListener('claude:export',ev=>ev.detail.setRows('#api',ALL.map(a=>({서비스:a.svc,메서드:a.method,경로:a.path,인증:a.auth,위치:`${a.file}:${a.line}`}))));
+addEventListener('claude:export',ev=>ev.detail.setRows('#api',ALL.map(a=>({서비스:a.svc,메서드:a.method,경로:a.path,'코드 인증':a.auth,...(HD?{'실제 응답':dv(a)+(a.status?' '+a.status:'')}:{}),위치:`${a.file}:${a.line}`}))));
 
 /* 진단 결과: 법령별 묶음, 조항 × 서비스 */
 document.querySelector('#diag thead').innerHTML=`<tr><th style="width:30%">조항</th>${SV.map(s=>`<th>${e(s)}</th>`).join('')}</tr>`;
+if(HD)document.getElementById('lgd').innerHTML=' · 칸마다 <span class="src">코드</span>SAST <span class="src">실제</span>DAST, <span class="diff">불일치</span>코드 양호인데 실제 발견';
+const cellH=c=>`<div><span class="src">${HD&&c.length>3?'코드':''}</span><span class="b b-${c[0]}">${W[c[0]]}</span><small>${e(c[1])}</small></div>`+(c.length>3?`<div style="margin-top:6px"><span class="src">실제</span><span class="b b-${c[3]}">${W[c[3]]}</span>${c[6]?'<span class="diff">불일치</span>':''}<small>${e(c[4])}</small></div>`:'');
 const laws=[...new Set(R.diag.map(r=>r.law))];let ri=0;
 const fH=f=>`<div class="ev"><b>${e(f.file)}${f.line?':'+f.line:''}</b> [${e(f.severity)}] ${e(f.rule)} · ${e(f.title)}${f.detail?`<br>${e(f.detail)}`:''}${f.code?`<pre>${e(f.code)}</pre>`:f.evidence?`<pre>${e(f.evidence)}</pre>`:''}</div>`;
 document.querySelector('#diag tbody').innerHTML=laws.map(l=>{const rs=R.diag.filter(r=>r.law===l);
  return `<tr class="ar"><td colspan="${SV.length+1}">${e(l)} <span class="muted">· ${e(rs[0].basis)}</span></td></tr>`+rs.map(r=>{const i=ri++;
- return `<tr><td><button type="button" class="rx" aria-expanded="false" aria-controls="d${i}">${e(r.article)}</button><small>${e(r.title)}</small></td>${r.cells.map(([k,t])=>`<td><span class="b b-${k}">${W[k]}</span><small>${e(t)}</small></td>`).join('')}</tr>
- <tr class="dt" id="d${i}" hidden><td colspan="${SV.length+1}"><div class="muted">적용 규칙: ${r.rules.length?r.rules.map(x=>`<code>${e(x)}</code>`).join(' · '):'없음 (자동 판정 불가)'}</div>
- <div class="dg">${r.cells.map(([k,t,fs],j)=>`<div class="dc"><h4>${e(SV[j])} <span class="b b-${k}">${W[k]}</span></h4><small class="muted">${e(t)}</small>${fs.map(fH).join('')}</div>`).join('')}</div></td></tr>`}).join('')}).join('');
+ return `<tr><td><button type="button" class="rx" aria-expanded="false" aria-controls="d${i}">${e(r.article)}</button><small>${e(r.title)}</small></td>${r.cells.map(c=>`<td>${cellH(c)}</td>`).join('')}</tr>
+ <tr class="dt" id="d${i}" hidden><td colspan="${SV.length+1}"><div class="muted">코드 규칙: ${r.rules.length?r.rules.map(x=>`<code>${e(x)}</code>`).join(' · '):'없음'}${HD?` · 실제 응답 규칙: ${r.drules.length?r.drules.map(x=>`<code>${e(x)}</code>`).join(' · '):'없음'}`:''}</div>
+ <div class="dg">${r.cells.map((c,j)=>`<div class="dc"><h4>${e(SV[j])}</h4>${cellH(c)}${c[2].map(fH).join('')}${c.length>3?c[5].map(fH).join(''):''}</div>`).join('')}</div></td></tr>`}).join('')}).join('');
 document.querySelector('#diag tbody').addEventListener('click',ev=>{const b=ev.target.closest('button.rx');if(!b)return;const o=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',o);document.getElementById(b.getAttribute('aria-controls')).hidden=!o});
-addEventListener('claude:export',ev=>ev.detail.setRows('#diag',R.diag.map(r=>({법령:r.law,조항:r.article,내용:r.title,...Object.fromEntries(SV.map((s,j)=>[s,W[r.cells[j][0]]+' · '+r.cells[j][1]]))}))));
+addEventListener('claude:export',ev=>ev.detail.setRows('#diag',R.diag.map(r=>({법령:r.law,조항:r.article,내용:r.title,...Object.fromEntries(SV.map((s,j)=>{const c=r.cells[j];return[s,W[c[0]]+' · '+c[1]+(c.length>3?` / 실제 ${W[c[3]]} · ${c[4]}${c[6]?' (불일치)':''}`:'')]}))}))));
 }
 </script>
 </body>

@@ -1,5 +1,5 @@
 # Security_AI
-마지막 업데이트: 2026-12-20 12:47 (Asia/Seoul)
+마지막 업데이트: 2026-12-20 13:23 (Asia/Seoul)
 AI 모델들로 CVE, 개인정보, 웹 등 취약점 수집 및 MCP 허브 연결 후 다른 서비스 전체 점검 및 딸깍 조치
 
 마지막 업데이트: 2026-12-19 22:00
@@ -63,6 +63,7 @@ API도 `dry_run=true`가 기본이며 실제 적용은 `dry_run=false`.
 pip install -e .[dev]
 python -m security scan [--service EMSv3] [--offline]
 python -m security audit-zip 코드.zip [-o 진단서.html] [--offline]   # 압축 소스 정적 진단 (안의 코드는 실행 안 함)
+python -m security audit-zip 코드.zip --url http://10.0.0.5:8000           # + 동적 진단: 이미 실행 중인 서비스에 읽기 요청(GET)만 보내 코드 판정과 대조 (여러 서비스면 이름=주소)
 python -m security list [--severity high] [--status open]   # --json: 기계용 출력(ops/compliance 가 읽음)
 python -m security targets                      # 진단 대상 목록 JSON (code · web)
 python -m security show <id>                # 상세 + diff

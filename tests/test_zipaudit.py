@@ -54,3 +54,44 @@ def test_audit_finds_routes_and_flaws(tmp_path):
     assert sql["cells"][i][0] in ("bad", "mid") and sql["cells"][i][2][0]["code"]
     html = zipaudit.render(r)
     assert "__DATA__" not in html and "</script><script" not in html
+
+
+def test_dast_matches_code_with_live_responses(tmp_path):
+    import http.server
+    import threading
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            code, body = {"/v1/partner/me": (200, b'{"me":1}'), "/locked": (401, b"no"),
+                          "/docs": (200, b"<html>swagger-ui</html>")}.get(self.path, (404, b'Traceback (most recent call last):\n  File "/app/x.py", line 3'))
+            self.send_response(code)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+
+        def do_POST(self):
+            raise AssertionError("쓰기 요청을 보내면 안 됨")
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        z = make_zip(tmp_path, {"api/requirements.txt": "fastapi\n",
+                                "api/routes/partner.py": 'router = APIRouter(prefix="/partner")\nME = Depends(require("hall"))\n@router.get("/me")\ndef me(user=ME):\n    pass\n'
+                                                         '@router.get("/locked", dependencies=[Depends(require_admin)])\ndef l(): pass\n@router.post("/w")\ndef w(): pass\n',
+                                "api/app.py": 'app.include_router(partner.router, prefix="/v1")\n'})
+        with pytest.raises(ValueError, match="없는 서비스"):
+            zipaudit.audit(z, offline=True, urls=["nope=http://127.0.0.1:1"])
+        r = zipaudit.audit(z, offline=True, urls=[f"http://127.0.0.1:{srv.server_port}"])
+    finally:
+        srv.shutdown()
+    api = {a["path"]: a for a in r["services"]["api"]["api"]}
+    assert api["/v1/partner/me"]["dast"] == "열림" and api["/v1/partner/w"]["dast"].startswith("보내지 않음")
+    rules = {f["rule"] for f in r["dast"]["api"]["findings"]}
+    assert {"DAST-AUTH-OPEN", "DAST-ERROR-LEAK", "WEB-EXPOSED-OPENAPI"} <= rules
+    authz = next(row for row in r["diag"] if row["article"].startswith("2-2 "))
+    cell = authz["cells"][0]
+    assert cell[0] == "na" and cell[3] == "bad"
+    assert any(c[6] for row in r["diag"] for c in row["cells"])  # 코드 양호인데 실제 발견
+    assert "__DATA__" not in zipaudit.render(r)

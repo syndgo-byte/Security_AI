@@ -1,6 +1,7 @@
-"""압축 파일(소스 코드 묶음) 정적 진단 → 진단서 HTML 한 장.
+"""압축 파일(소스 코드 묶음) 정적 진단(SAST) + 선택: 동적 진단(DAST) → 진단서 HTML 한 장.
 
-python -m security audit-zip 코드.zip [-o 진단서.html] [--offline]
+python -m security audit-zip 코드.zip [-o 진단서.html] [--offline] [--url 이름=http://10.0.0.5:8000 ...]
+- --url 을 주면 이미 실행 중인 서비스에 읽기 요청만 보내 실제 응답과 맞춰 본다 (dast.py).
 - 압축 안의 코드는 **읽기만** 한다. 설치·실행·import 하지 않는다 (백도어·악성 코드 대비).
 - 판정: 법령·KISA 조항표(ops/compliance) × 기존 진단기 6종(sast·secrets·config·hardening·legal·deps) 발견.
 - 테스트를 돌릴 수 없으니 '양호' = "해당 규칙으로 찾은 것 없음" 이다 (장치가 있다는 증명은 아님).
@@ -17,7 +18,7 @@ import zipfile
 from collections import Counter
 from pathlib import Path, PurePosixPath
 
-from . import engine
+from . import dast, engine
 from .walk import iter_files
 
 MAX_TOTAL = 500 * 1024 * 1024  # 압축 해제 총량 (압축 폭탄 방지)
@@ -140,25 +141,53 @@ def load_clauses():
     return CLAUSES, LAWS
 
 
-def judge(clauses, laws, per: dict[str, list[dict]]) -> list[dict]:
+def _cell(rules: list[str], fs: list[dict], empty: str) -> list:
+    hit = [f for f in fs if f["rule"] in rules]
+    if not rules:
+        return ["na", empty, []]
+    if not hit:
+        return ["ok", f"규칙 {len(rules)}개로 찾은 것 없음", []]
+    top = max(SEV_RANK.get(f["severity"], 1) for f in hit)
+    return ["bad" if top >= 3 else "mid", " · ".join(dict.fromkeys(f["title"] for f in hit))[:160], hit[:8]]
+
+
+def judge(clauses, laws, per: dict[str, list[dict]], dper: dict[str, dict] | None = None) -> list[dict]:
+    """칸 = [판정, 요약, 발견] (SAST). DAST 를 돌린 서비스는 뒤에 [판정, 요약, 발견, 불일치] 를 더 붙인다."""
     rows = []
     for c in clauses:
+        drules = dast.rules_for(c)
+        srules = [r for r in c["rules"] if r not in drules]
         cells = []
         for svc, fs in per.items():
-            hit = [f for f in fs if f["rule"] in c["rules"]]
-            if not c["rules"]:
-                cells.append(["na", "자동 판정 규칙 없음 (수동 확인)", []])
-            elif not hit:
-                cells.append(["ok", f"규칙 {len(c['rules'])}개로 찾은 것 없음", []])
-            else:
-                top = max(SEV_RANK.get(f["severity"], 1) for f in hit)
-                cells.append(["bad" if top >= 3 else "mid", " · ".join(dict.fromkeys(f["title"] for f in hit))[:160], hit[:8]])
-        rows.append({"law": c["law"], "article": c["article"], "title": c.get("title", ""), "rules": c["rules"],
+            cell = _cell(srules, fs, "자동 판정 규칙 없음 (수동 확인)" if not drules else "코드로 볼 규칙 없음")
+            d = (dper or {}).get(svc)
+            if d is not None:
+                dc = ["na", d["error"], []] if d["error"] else _cell(drules, d["findings"], "실제 응답으로 볼 규칙 없음")
+                cell += dc + [cell[0] == "ok" and dc[0] in ("bad", "mid")]
+            cells.append(cell)
+        rows.append({"law": c["law"], "article": c["article"], "title": c.get("title", ""), "rules": srules, "drules": drules,
                      "basis": laws[c["law"]]["basis"], "cells": cells})
     return rows
 
 
-def audit(zpath: Path, offline: bool = False) -> dict:
+def map_urls(urls: list[str], names: list[str]) -> dict[str, str]:
+    """'이름=주소' 또는 서비스가 하나일 때 '주소'."""
+    out = {}
+    for u in urls or []:
+        name, _, url = u.partition("=") if re.match(r"^[\w.\-]+=https?://", u) else ("", "", u)
+        if not re.match(r"^https?://", url):
+            raise ValueError(f"주소는 http:// 또는 https:// 로 시작해야 함: {u}")
+        if not name:
+            if len(names) != 1:
+                raise ValueError(f"서비스가 여러 개라 '이름=주소' 로 지정해야 함 (서비스: {', '.join(names)})")
+            name = names[0]
+        if name not in names:
+            raise ValueError(f"없는 서비스 이름: {name} (서비스: {', '.join(names)})")
+        out[name] = url
+    return out
+
+
+def audit(zpath: Path, offline: bool = False, urls: list[str] | None = None) -> dict:
     tmp = Path(tempfile.mkdtemp(prefix="zipaudit-"))
     try:
         nfiles = safe_extract(zpath, tmp)
@@ -166,6 +195,7 @@ def audit(zpath: Path, offline: bool = False) -> dict:
         kids = [p for p in tmp.iterdir()]
         base = kids[0] if len(kids) == 1 and kids[0].is_dir() else tmp
         svcs = find_services(base)
+        targets = map_urls(urls, list(svcs))
         clauses, laws = load_clauses()
         per, info = {}, {}
         for name, root in svcs.items():
@@ -176,8 +206,9 @@ def audit(zpath: Path, offline: bool = False) -> dict:
             api, hosts, langs = extract_api(root)
             info[name] = {"dir": root.relative_to(base).as_posix().replace(".", "(최상위)", 1) if root == base else root.relative_to(base).as_posix(), "api": api, "outbound": hosts, "langs": langs,
                           "deps": [p.name for p in root.iterdir() if p.name in DEP_FILES]}
+        dper = {n: dast.run(n, u, info[n]["api"]) for n, u in targets.items()}
         return {"zip": zpath.name, "files": nfiles, "offline": offline, "services": info, "findings": per,
-                "diag": judge(clauses, laws, per),
+                "dast": dper, "diag": judge(clauses, laws, per, dper),
                 "when": datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).strftime("%Y-%m-%d %H:%M")}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -189,14 +220,20 @@ def render(result: dict) -> str:
     return tpl.replace("__DATA__", data)
 
 
-def main(zip_path: str, out: str | None, offline: bool) -> int:
+def main(zip_path: str, out: str | None, offline: bool, urls: list[str] | None = None) -> int:
     z = Path(zip_path)
     if not zipfile.is_zipfile(z):
         print(f"zip 파일이 아님: {z}", file=sys.stderr)
         return 2
-    r = audit(z, offline)
+    try:
+        r = audit(z, offline, urls)
+    except ValueError as e:
+        print(str(e), file=sys.stderr)
+        return 2
     o = Path(out) if out else z.with_name(z.stem + "_진단서.html")
     o.write_text(render(r), encoding="utf-8")
     bad = sum(1 for row in r["diag"] for c in row["cells"] if c[0] == "bad")
-    print(f"진단서: {o} | 서비스 {len(r['services'])} · API {sum(len(s['api']) for s in r['services'].values())} · 취약 {bad}칸")
+    diff = sum(1 for row in r["diag"] for c in row["cells"] if len(c) > 3 and c[6])
+    dast_s = f" · 동적 {len(r['dast'])}곳 · 불일치 {diff}칸" if r["dast"] else ""
+    print(f"진단서: {o} | 서비스 {len(r['services'])} · API {sum(len(s['api']) for s in r['services'].values())} · 취약 {bad}칸{dast_s}")
     return 0

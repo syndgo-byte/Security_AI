@@ -67,11 +67,12 @@ def main(argv=None) -> int:
     za.add_argument("zip")
     za.add_argument("-o", "--out")
     za.add_argument("--offline", action="store_true", help="OSV 조회 안 함 (패키지명·버전 외부 전송 없음)")
+    za.add_argument("--url", action="append", help="동적 진단: 실행 중인 서비스 주소 (이름=주소, 서비스 하나면 주소만). 읽기 요청만 보냄")
     args = p.parse_args(argv)
 
     if args.cmd == "audit-zip":
         from . import zipaudit
-        return zipaudit.main(args.zip, args.out, args.offline)
+        return zipaudit.main(args.zip, args.out, args.offline, args.url)
 
     if args.cmd == "kernel":
         from . import kernel
