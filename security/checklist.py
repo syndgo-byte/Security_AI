@@ -68,6 +68,33 @@ SAST = [
      "비 root 사용자, 필요한 포트만 내부 바인딩"),
 ]
 
+SAST += [
+    ("입력데이터 검증 및 표현", "경로 조작", "외부 입력으로 서버 파일 경로를 만드는지", "Bandit · Semgrep 경로 조작 규칙", [], "any",
+     "파일 이름 허용 목록, resolve() 후 기준 폴더 안인지 확인"),
+    ("입력데이터 검증 및 표현", "서버사이드 요청 위조(SSRF)", "외부 입력 주소로 서버가 요청을 보내는지", "Bandit · Semgrep SSRF 규칙", [], "any",
+     "요청 대상 호스트 허용 목록, 내부 주소 차단"),
+    ("입력데이터 검증 및 표현", "XML 외부 개체(XXE)", "XML 파서가 외부 개체를 읽는지", "Bandit · Semgrep XML 규칙", [], "any",
+     "defusedxml 사용, 외부 개체 끄기"),
+    ("입력데이터 검증 및 표현", "신뢰되지 않는 URL 리다이렉트", "외부 입력 주소로 이동시키는지", "Semgrep 리다이렉트 규칙", [], "any",
+     "이동 주소 허용 목록 · 상대 경로만 허용"),
+    ("기타", "기타 (도구 발견)", "위 항목에 연결되지 않은 오픈소스 도구 발견", "Bandit · Semgrep 결과 중 CWE 가 위 항목에 없는 것", [], "any",
+     "발견 내용별 도구 설명 참고"),
+]
+
+# 항목 → 오픈소스 도구 발견(CWE 번호)을 넣을 칸
+CWE = {
+    "SQL 삽입": {89, 564}, "코드 삽입": {94, 95, 502, 915, 1336}, "운영체제 명령어 삽입": {78, 77, 88},
+    "크로스사이트 스크립트(XSS)": {79, 80, 116}, "자원 고갈 (제한 없는 조회)": {400, 770, 1333},
+    "적절한 인증 없는 중요 기능": {306, 352}, "부적절한 인가 · 토큰 검증": {285, 287, 345, 347, 863, 639},
+    "취약한 암호 알고리즘": {326, 327, 328, 330, 338, 916}, "중요정보 평문 저장": {256, 311, 312, 319},
+    "하드코드된 중요정보": {259, 321, 798}, "부적절한 인증서 유효성 검증": {295, 297}, "반복된 인증 시도 제한": {307},
+    "비밀번호 정책": {521}, "쿠키 · CORS 보안 설정": {614, 1004, 942, 1275, 346}, "안전하지 않은 임시 파일": {377, 379},
+    "오류 메시지 정보노출": {209, 215, 489, 532, 200}, "불충분한 세션 관리": {613, 384}, "접속기록 보관": {778},
+    "취약한 외부 구성요소": {1104, 937}, "배포 설정 강화": {250, 269, 732, 668},
+    "경로 조작": {22, 23, 73, 434}, "서버사이드 요청 위조(SSRF)": {918}, "XML 외부 개체(XXE)": {611, 776}, "신뢰되지 않는 URL 리다이렉트": {601},
+}
+_MAPPED = set().union(*CWE.values())
+
 # (분류, 항목, 점검 내용, 점검 방법, 키, 공격 문자열 사용, 조치)
 DAST = [
     ("입력값 검증", "SQL 삽입", "입력값에 따옴표를 넣으면 DB 오류가 응답에 나오는지",
@@ -126,7 +153,9 @@ def sast_items(per: dict[str, list[dict]], info: dict[str, dict]) -> list[dict]:
             need = {"py": n_py, "js": n_js, "py|js": n_py + n_js, "deps": len(info[svc]["deps"])}.get(lang, sum(langs.values()))
             scope = {"py": f"Python {n_py}개 파일", "js": f"JS · HTML {n_js}개 파일", "py|js": f"Python {n_py} · JS · HTML {n_js}개 파일",
                      "deps": "의존성 파일 " + (", ".join(info[svc]["deps"]) or "없음")}.get(lang, f"소스 {sum(langs.values())}개 파일")
-            hits = [f for f in fs if f["rule"] in rules]
+            cw = CWE.get(name, set())
+            hits = [f for f in fs if f["rule"] in rules or f.get("cwe") in cw
+                    or (name == "기타 (도구 발견)" and f.get("tool") and f.get("cwe") not in _MAPPED)]
             if "@WRITE-NOAUTH" in rules:
                 for a in info[svc]["api"]:
                     if a["method"] in WRITE and a["auth"] != "인증 흔적":
@@ -148,6 +177,8 @@ def sast_items(per: dict[str, list[dict]], info: dict[str, dict]) -> list[dict]:
                 why = f"{scope}에서 위험 패턴을 찾지 못함 · 보호 코드도 찾지 못함 (해당 기능이 없거나 다른 방식일 수 있어 확인 권장)"
             cells.append({"v": v, "why": why[:220], "scope": scope, "hits": hits[:12], "more": max(0, len(hits) - 12),
                           "basis": basis, "guards": g["locs"], "nguard": g["n"]})
+        if CWE.get(name):
+            how += " + Bandit · Semgrep (CWE-" + " · ".join(map(str, sorted(CWE[name]))) + ")"
         rows.append({"cat": cat, "name": name, "what": what, "how": how, "rules": [r for r in rules if not r.startswith("@")],
                      "fix": fix, "cells": cells})
     return rows

@@ -86,7 +86,7 @@ const DS=R.dast||{},HD=Object.keys(DS).length>0,dv=a=>a.dast||'',dk=v=>v.split('
 const diffN=R.diag.reduce((n,r)=>n+r.cells.filter(c=>c[6]).length,0),openN=ALL.filter(a=>a.dast==='열림'&&a.auth==='인증 흔적').length;
 const gstat=(s,g)=>{const xs=R.services[s].api.filter(a=>seg(a.path)===g&&a.status);if(!xs.length)return null;
  return xs.some(a=>a.dast==='열림'&&a.auth==='인증 흔적')?'#d06a6a':xs.every(a=>/차단|로그인/.test(a.dast))?'#6fbf8e':'#d6a95a'};
-document.getElementById('meta').textContent=`${R.zip} · 진단일 ${R.when}${R.offline?' · 의존성 CVE 조회 안 함':''}${HD?' · 동적 진단 '+Object.entries(DS).map(([k,v])=>k+' '+v.url).join(', '):' · 동적 진단 안 함 (--url 없음)'}`;
+document.getElementById('meta').textContent=`${R.zip} · 진단일 ${R.when} · 오픈소스 도구 ${[...new Set(SV.flatMap(s=>R.services[s].tools||[]))].join(' · ')||'없음'}${R.offline?' · 의존성 CVE 조회 안 함':''}${HD?' · 동적 진단 '+Object.entries(DS).map(([k,v])=>k+' '+v.url).join(', '):' · 동적 진단 안 함 (--url 없음)'}`;
 document.getElementById('kpi').innerHTML=[['파일',R.files],['서비스',SV.length],['API',ALL.length],['취약',cnt.bad],['부분',cnt.mid],['양호',cnt.ok],...(HD?[['실제 호출 API',ALL.filter(a=>a.status).length],['인증 없이 열림',openN],['코드·실제 불일치',diffN]]:[])].map(([k,v])=>`<div><b>${v}</b><span>${k}</span></div>`).join('');
 
 /* 조치 목록 */

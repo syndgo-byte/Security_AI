@@ -1,5 +1,5 @@
 # Security_AI
-마지막 업데이트: 2026-12-20 14:07 (Asia/Seoul)
+마지막 업데이트: 2026-12-20 14:37 (Asia/Seoul)
 AI 모델들로 CVE, 개인정보, 웹 등 취약점 수집 및 MCP 허브 연결 후 다른 서비스 전체 점검 및 딸깍 조치
 
 마지막 업데이트: 2026-12-19 22:00
@@ -65,6 +65,7 @@ python -m security scan [--service EMSv3] [--offline]
 python -m security audit-zip 코드.zip [-o 진단서.html] [--offline]   # 압축 소스 정적 진단 (안의 코드는 실행 안 함)
 python -m security audit-zip 코드.zip --url http://10.0.0.5:8000           # + 동적 진단: 이미 실행 중인 서비스에 읽기 요청(GET)만 보내 코드 판정과 대조 (여러 서비스면 이름=주소)
 python -m security audit-zip 코드.zip --url http://10.0.0.5:8000 --passive # 공격 문자열(따옴표 · 스크립트 표식 · ../) 요청 빼고 동적 진단
+# audit-zip 은 Bandit · Semgrep 이 있으면 함께 돌린다 (pip install bandit semgrep). 폐쇄망: Semgrep 공식 규칙 yaml 을 data/semgrep-rules/<언어>/ 에 반입 (git 제외, 라이선스상 재배포 안 함, SEMGREP_RULES 로 경로 변경 가능)
 python -m security list [--severity high] [--status open]   # --json: 기계용 출력(ops/compliance 가 읽음)
 python -m security targets                      # 진단 대상 목록 JSON (code · web)
 python -m security show <id>                # 상세 + diff

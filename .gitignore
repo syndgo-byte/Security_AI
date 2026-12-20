@@ -29,3 +29,4 @@ pytest-cache-files-*/
 node_modules/
 .venv/
 venv/
+data/semgrep-rules/

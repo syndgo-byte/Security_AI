@@ -2,7 +2,21 @@ import zipfile
 
 import pytest
 
-from security import zipaudit
+from security import checklist, ossscan, zipaudit
+
+
+@pytest.fixture(autouse=True)
+def _no_tools(monkeypatch):
+    # Semgrep 은 작은 폴더에도 1~3분 걸려 시험에서는 끈다 (연결은 test_tool_findings_go_to_items 에서)
+    monkeypatch.setattr(ossscan, "run", lambda svc, root: ([], ["시험: 도구 끔"]))
+
+
+def test_tool_findings_go_to_items():
+    f = lambda cwe: {"rule": "SG-x", "severity": "high", "title": "t", "file": "a.py", "line": 1, "cwe": cwe, "tool": "semgrep"}
+    info = {"s": {"langs": {"Python": 1}, "deps": [], "api": []}}
+    rows = {r["name"]: r["cells"][0] for r in checklist.sast_items({"s": [f(22), f(78), f(99999)]}, info)}
+    assert rows["경로 조작"]["v"] == "bad" and rows["운영체제 명령어 삽입"]["v"] == "bad"
+    assert rows["기타 (도구 발견)"]["hits"][0]["cwe"] == 99999 and rows["SQL 삽입"]["v"] != "bad"
 
 APP = '''from fastapi import FastAPI, Depends
 import sqlite3
