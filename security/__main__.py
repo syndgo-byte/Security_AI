@@ -63,7 +63,15 @@ def main(argv=None) -> int:
     sv = sub.add_parser("serve")
     sv.add_argument("--port", type=int, default=8200)
     sv.add_argument("--watch", action="store_true", help="상시 진단도 같이 실행")
+    za = sub.add_parser("audit-zip", help="압축 파일(소스 코드) 정적 진단 → 진단서 HTML")
+    za.add_argument("zip")
+    za.add_argument("-o", "--out")
+    za.add_argument("--offline", action="store_true", help="OSV 조회 안 함 (패키지명·버전 외부 전송 없음)")
     args = p.parse_args(argv)
+
+    if args.cmd == "audit-zip":
+        from . import zipaudit
+        return zipaudit.main(args.zip, args.out, args.offline)
 
     if args.cmd == "kernel":
         from . import kernel

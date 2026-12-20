@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>소스 코드 보안 진단서</title>
+<style>
+:root{color-scheme:dark;--bg:#141517;--p:#1b1c20;--p2:#22242a;--line:#2c2e34;--ink:#d9dbe0;--sl:#7d828d;--acc:#7aa2c7;--ok:#6fbf8e;--mid:#d6a95a;--bad:#d06a6a;--out:#c9b458;--mono:ui-monospace,"Cascadia Mono",Consolas,monospace}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header{padding:28px 0 8px}h1{margin:0;font-size:26px}h2{margin:0 0 12px;font-size:19px}
+.meta{color:var(--sl);font-size:13px;margin-top:4px}
+section{padding:22px 0}
+.kpi{display:flex;flex-wrap:wrap;gap:10px}.kpi div{background:var(--p);border:1px solid var(--line);border-radius:8px;padding:10px 14px}
+.kpi b{display:block;font-size:20px}.kpi span{font-size:12px;color:var(--sl)}
+.box{background:var(--p);border:1px solid var(--line);border-radius:10px;overflow-x:auto}
+#map{display:block;width:100%;height:auto}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.ctl button{min-height:34px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--p);color:var(--ink);cursor:pointer;font:inherit;font-size:14px}
+.ctl button[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
+.ctl input{min-height:34px;flex:1 1 220px;max-width:360px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--p);color:var(--ink);font:inherit}
+table{border-collapse:collapse;width:100%;table-layout:fixed}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+thead th{font-size:12px;color:var(--sl);font-weight:600;background:var(--p2)}
+code{font:13px var(--mono)}.muted{color:var(--sl);font-size:13px}
+.m{font:600 12px var(--mono)}.m-GET{color:var(--ok)}.m-POST,.m-PUT,.m-PATCH{color:var(--mid)}.m-DELETE{color:var(--bad)}
+.b{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:5px;margin-bottom:3px}
+.b-ok{background:#1d2e24;color:var(--ok)}.b-mid{background:#332a1a;color:var(--mid)}.b-bad{background:#3a2020;color:var(--bad)}.b-na{background:#24262b;color:var(--sl)}
+td small{display:block;color:var(--sl);font-size:12.5px;line-height:1.4}
+tr.ar td{background:#18191c;color:var(--acc);font-size:12px;font-weight:600;padding:7px 12px}
+button.rx{all:unset;cursor:pointer;display:block}button.rx::before{content:"▸ ";color:var(--sl)}button.rx[aria-expanded=true]::before{content:"▾ "}
+button.rx:focus-visible,.ctl button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+tr.dt>td{background:#17181b;padding:12px 14px}
+.dg{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px}
+.dc{border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--p)}.dc h4{margin:0 0 6px;font-size:13px}
+.ev{font-size:12.5px;color:var(--sl);margin-top:8px}.ev b{color:var(--ink);font:600 12px var(--mono)}
+pre{margin:4px 0 0;padding:8px;background:#121315;border:1px solid var(--line);border-radius:6px;font:12px/1.45 var(--mono);color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+.rule{font-size:12.5px;color:var(--sl);margin:0 0 10px}.rule .b{margin:0 4px 0 10px}.rule .b:first-child{margin-left:0}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>소스 코드 보안 진단서</h1><div class="meta" id="meta"></div></div></header>
+<section><div class="wrap"><div class="kpi" id="kpi"></div></div></section>
+<section><div class="wrap"><h2>서비스 계통도</h2><div class="box"><svg id="map" role="img" aria-label="서비스 계통도"></svg></div></div></section>
+<section><div class="wrap"><h2>API 목록</h2><div class="ctl" id="sf"></div>
+<div class="box"><table id="api"><colgroup><col style="width:14%"><col style="width:9%"><col style="width:33%"><col style="width:14%"><col></colgroup>
+<thead><tr><th>서비스</th><th>메서드</th><th>경로</th><th>인증</th><th>위치</th></tr></thead><tbody></tbody></table></div></div></section>
+<section><div class="wrap"><h2>보안 진단 결과</h2>
+<p class="rule"><span class="b b-bad">취약</span>심각 · 높음 발견<span class="b b-mid">부분</span>중간 · 낮음 발견<span class="b b-ok">양호</span>해당 규칙으로 찾은 것 없음<span class="b b-na">수동</span>자동 판정 규칙 없음 — 조항을 누르면 근거</p>
+<div class="box"><table id="diag"><thead></thead><tbody></tbody></table></div></div></section>
+<script>
+{
+const R=__DATA__;
+const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SV=Object.keys(R.services),W={ok:'양호',mid:'부분',bad:'취약',na:'수동'};
+const PAL=['#7aa2c7','#a08ac9','#6fb5ad','#c98a8a','#9fb46b','#c79a6b'],COL=Object.fromEntries(SV.map((s,i)=>[s,PAL[i%PAL.length]]));
+const ALL=SV.flatMap(s=>R.services[s].api.map(a=>({...a,svc:s})));
+const seg=p=>'/'+((p||'/').split('/').filter(Boolean)[0]||'');
+const cnt={bad:0,mid:0,ok:0,na:0};R.diag.forEach(r=>r.cells.forEach(c=>cnt[c[0]]++));
+document.getElementById('meta').textContent=`${R.zip} · 진단일 ${R.when}${R.offline?' · 의존성 CVE 조회 안 함':''}`;
+document.getElementById('kpi').innerHTML=[['파일',R.files],['서비스',SV.length],['API',ALL.length],['취약',cnt.bad],['부분',cnt.mid],['양호',cnt.ok]].map(([k,v])=>`<div><b>${v}</b><span>${k}</span></div>`).join('');
+
+/* 계통도: 맨 위 압축 파일 → 서비스 상자 → 아래로 API 묶음(첫 경로 단위), 노란 가지는 외부 호출 */
+const map=document.getElementById('map'),CW=280,GAP=30,TOPY=120;
+const groups=s=>{const m=new Map();R.services[s].api.forEach(a=>{const g=seg(a.path);m.set(g,(m.get(g)||0)+1)});return[...m].sort((a,b)=>b[1]-a[1])};
+let H=TOPY+120;
+const cols=SV.map((s,i)=>{const g=groups(s),gs=g.slice(0,8),o=R.services[s].outbound.slice(0,5),x=20+i*(CW+GAP);
+ const h=TOPY+110+(gs.length+(g.length>8?1:0)+o.length)*40;H=Math.max(H,h);return{s,x,g,gs,o}});
+const Wd=Math.max(900,20+SV.length*(CW+GAP));map.setAttribute('viewBox',`0 0 ${Wd} ${H}`);map.style.minWidth=Math.min(Wd,1400)+'px';
+const mx=Math.max(1,...cols.flatMap(c=>c.gs.map(g=>g[1])));
+let svg=`<rect x="${Wd/2-140}" y="16" width="280" height="44" rx="8" fill="#22242a" stroke="#2c2e34"/><text x="${Wd/2}" y="43" text-anchor="middle" fill="#d9dbe0" font-size="14" font-weight="600">${e(R.zip)}</text>`;
+cols.forEach(({s,x,g,gs,o})=>{const cx=x+CW/2,info=R.services[s],c=COL[s];
+ svg+=`<path d="M${Wd/2} 60 C${Wd/2} 90,${cx} 80,${cx} ${TOPY}" fill="none" stroke="#3a3d45" stroke-width="1.5"/>`;
+ svg+=`<rect x="${x}" y="${TOPY}" width="${CW}" height="74" rx="9" fill="#1b1c20" stroke="${c}" stroke-width="1.5"/>
+ <text x="${x+14}" y="${TOPY+24}" fill="#d9dbe0" font-size="15" font-weight="700">${e(s)}</text>
+ <text x="${x+14}" y="${TOPY+44}" fill="#7d828d" font-size="12">${e(info.dir)} · ${e(Object.keys(info.langs).slice(0,3).join(', ')||'언어 미확인')}</text>
+ <text x="${x+14}" y="${TOPY+62}" fill="#7d828d" font-size="12">API ${info.api.length} · ${e(info.deps.join(', ')||'의존성 파일 없음')}</text>`;
+ let y=TOPY+96;const leaf=(t,n,col,w)=>{svg+=`<path d="M${x+18} ${y-22} V${y+14} H${x+34}" fill="none" stroke="${col}" stroke-opacity=".6"/>
+  <rect x="${x+34}" y="${y}" width="${CW-34}" height="30" rx="6" fill="#202227" stroke="#2c2e34"/>
+  <text x="${x+44}" y="${y+19}" fill="#d9dbe0" font-size="12.5">${e(t.length>22?t.slice(0,21)+'…':t)}</text>
+  ${n!=null?`<rect x="${x+CW-74}" y="${y+12}" width="${40*w}" height="5" rx="2" fill="${col}" fill-opacity=".7"/><text x="${x+CW-10}" y="${y+19}" text-anchor="end" fill="#7d828d" font-size="12">${n}</text>`:''}`;y+=40};
+ gs.forEach(([k,n])=>leaf(k,n,c,n/mx));if(g.length>8)leaf(`그 외 ${g.length-8}묶음`,g.slice(8).reduce((a,b)=>a+b[1],0),c,0);
+ o.forEach(h=>leaf('↗ '+h,null,'#c9b458',0))});
+map.innerHTML=svg;
+
+/* API 표 */
+let fs='전체',q='';
+const sf=document.getElementById('sf');
+const drawApi=()=>{sf.innerHTML=['전체',...SV].map(n=>`<button type="button" data-n="${e(n)}" aria-pressed="${n===fs}">${e(n)}</button>`).join('')+`<input type="search" placeholder="경로 · 파일 검색" aria-label="API 검색" value="${e(q)}">`;
+ const hit=ALL.filter(a=>(fs==='전체'||a.svc===fs)&&(!q||(a.path+' '+a.file).toLowerCase().includes(q)));
+ document.querySelector('#api tbody').innerHTML=hit.length?hit.map(a=>`<tr><td>${e(a.svc)}</td><td><span class="m m-${e(a.method)}">${e(a.method)}</span></td><td><code>${e(a.path)}</code></td><td class="muted">${e(a.auth)}</td><td class="muted"><code>${e(a.file)}:${a.line}</code></td></tr>`).join(''):'<tr><td colspan="5" class="muted">찾은 라우트 없음</td></tr>'};
+sf.addEventListener('click',ev=>{const b=ev.target.closest('button');if(b){fs=b.dataset.n;drawApi()}});
+sf.addEventListener('input',ev=>{q=ev.target.value.toLowerCase();const p=ev.target.selectionStart;drawApi();const i=sf.querySelector('input');i.focus();i.setSelectionRange(p,p)});
+drawApi();
+addEventListener('claude:export',ev=>ev.detail.setRows('#api',ALL.map(a=>({서비스:a.svc,메서드:a.method,경로:a.path,인증:a.auth,위치:`${a.file}:${a.line}`}))));
+
+/* 진단 결과: 법령별 묶음, 조항 × 서비스 */
+document.querySelector('#diag thead').innerHTML=`<tr><th style="width:30%">조항</th>${SV.map(s=>`<th>${e(s)}</th>`).join('')}</tr>`;
+const laws=[...new Set(R.diag.map(r=>r.law))];let ri=0;
+const fH=f=>`<div class="ev"><b>${e(f.file)}${f.line?':'+f.line:''}</b> [${e(f.severity)}] ${e(f.rule)} · ${e(f.title)}${f.detail?`<br>${e(f.detail)}`:''}${f.code?`<pre>${e(f.code)}</pre>`:f.evidence?`<pre>${e(f.evidence)}</pre>`:''}</div>`;
+document.querySelector('#diag tbody').innerHTML=laws.map(l=>{const rs=R.diag.filter(r=>r.law===l);
+ return `<tr class="ar"><td colspan="${SV.length+1}">${e(l)} <span class="muted">· ${e(rs[0].basis)}</span></td></tr>`+rs.map(r=>{const i=ri++;
+ return `<tr><td><button type="button" class="rx" aria-expanded="false" aria-controls="d${i}">${e(r.article)}</button><small>${e(r.title)}</small></td>${r.cells.map(([k,t])=>`<td><span class="b b-${k}">${W[k]}</span><small>${e(t)}</small></td>`).join('')}</tr>
+ <tr class="dt" id="d${i}" hidden><td colspan="${SV.length+1}"><div class="muted">적용 규칙: ${r.rules.length?r.rules.map(x=>`<code>${e(x)}</code>`).join(' · '):'없음 (자동 판정 불가)'}</div>
+ <div class="dg">${r.cells.map(([k,t,fs],j)=>`<div class="dc"><h4>${e(SV[j])} <span class="b b-${k}">${W[k]}</span></h4><small class="muted">${e(t)}</small>${fs.map(fH).join('')}</div>`).join('')}</div></td></tr>`}).join('')}).join('');
+document.querySelector('#diag tbody').addEventListener('click',ev=>{const b=ev.target.closest('button.rx');if(!b)return;const o=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',o);document.getElementById(b.getAttribute('aria-controls')).hidden=!o});
+addEventListener('claude:export',ev=>ev.detail.setRows('#diag',R.diag.map(r=>({법령:r.law,조항:r.article,내용:r.title,...Object.fromEntries(SV.map((s,j)=>[s,W[r.cells[j][0]]+' · '+r.cells[j][1]]))}))));
+}
+</script>
+</body>
+</html>

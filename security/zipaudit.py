@@ -1,0 +1,202 @@
+"""압축 파일(소스 코드 묶음) 정적 진단 → 진단서 HTML 한 장.
+
+python -m security audit-zip 코드.zip [-o 진단서.html] [--offline]
+- 압축 안의 코드는 **읽기만** 한다. 설치·실행·import 하지 않는다 (백도어·악성 코드 대비).
+- 판정: 법령·KISA 조항표(ops/compliance) × 기존 진단기 6종(sast·secrets·config·hardening·legal·deps) 발견.
+- 테스트를 돌릴 수 없으니 '양호' = "해당 규칙으로 찾은 것 없음" 이다 (장치가 있다는 증명은 아님).
+"""
+from __future__ import annotations
+
+import datetime
+import json
+import re
+import shutil
+import sys
+import tempfile
+import zipfile
+from collections import Counter
+from pathlib import Path, PurePosixPath
+
+from . import engine
+from .walk import iter_files
+
+MAX_TOTAL = 500 * 1024 * 1024  # 압축 해제 총량 (압축 폭탄 방지)
+MAX_FILES = 50_000
+DEP_FILES = ("requirements.txt", "pyproject.toml", "package.json", "pom.xml", "build.gradle", "go.mod", "Gemfile", "composer.json")
+LANG = {".py": "Python", ".js": "JavaScript", ".jsx": "JavaScript", ".ts": "TypeScript", ".tsx": "TypeScript", ".java": "Java",
+        ".kt": "Kotlin", ".go": "Go", ".rb": "Ruby", ".php": "PHP", ".cs": "C#", ".html": "HTML", ".vue": "Vue", ".sql": "SQL"}
+SEV_RANK = {"critical": 3, "high": 3, "medium": 2, "low": 1}
+
+# 라우트 선언 (정적 추출): FastAPI/Flask · Express · Spring · Django
+ROUTE_RES = [
+    re.compile(r"@(\w+)\.(get|post|put|patch|delete)\(\s*['\"]([^'\"]+)"),                      # FastAPI · Flask 2
+    re.compile(r"@\w+\.route\(\s*['\"]([^'\"]+)['\"](?:.*methods\s*=\s*\[([^\]]*)\])?"),          # Flask
+    re.compile(r"\b(?:app|router|server)\.(get|post|put|patch|delete)\(\s*['\"`]([^'\"`]+)"),     # Express · Koa
+    re.compile(r"@(Get|Post|Put|Patch|Delete|Request)Mapping\(\s*(?:value\s*=\s*)?['\"]([^'\"]*)"),  # Spring
+    re.compile(r"\b(?:re_)?path\(\s*r?['\"]([^'\"]*)['\"]\s*,"),                                  # Django urls
+]
+OUT_RE = re.compile(r"https?://([a-zA-Z0-9.\-]+\.[a-zA-Z]{2,})")
+ROUTER_PREFIX = re.compile(r"^(\w+)\s*=\s*APIRouter\([^)]*prefix\s*=\s*['\"]([^'\"]+)", re.M)
+INCLUDE_PREFIX = re.compile(r"include_router\(\s*(\w+)\.\w+[^)]*prefix\s*=\s*['\"]([^'\"]+)")
+DEP_ALIAS = re.compile(r"^([A-Za-z_][\w, ]*?)\s*=\s*(.*\b(?:Depends|require\w*|auth\w*|login_required)\(.*)$", re.M)
+AUTH_HINT = re.compile(r"Depends\(\s*\w*(auth|user|login|admin|require)\w*|login_required|@Secured|@PreAuthorize|isAuthenticated|requireAuth", re.I)
+
+
+def safe_extract(zpath: Path, dest: Path) -> int:
+    """zip slip · 절대 경로 · 심볼릭 링크 · 압축 폭탄을 막고 푼다. 푼 파일 수를 돌려준다."""
+    total = n = 0
+    with zipfile.ZipFile(zpath) as z:
+        for info in z.infolist():
+            name = info.filename.replace("\\", "/")
+            parts = PurePosixPath(name).parts
+            if name.startswith("/") or re.match(r"^[A-Za-z]:", name) or ".." in parts:
+                raise ValueError(f"위험한 경로: {info.filename}")
+            if (info.external_attr >> 16) & 0o170000 == 0o120000:
+                continue  # 심볼릭 링크는 풀지 않음
+            if info.is_dir():
+                continue
+            total += info.file_size
+            n += 1
+            if total > MAX_TOTAL or n > MAX_FILES:
+                raise ValueError("압축이 너무 큼 (해제 500MB · 5만 파일 한도)")
+            out = dest.joinpath(*parts)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(info) as src, open(out, "wb") as dst:
+                shutil.copyfileobj(src, dst)
+    return n
+
+
+def find_services(root: Path) -> dict[str, Path]:
+    """의존성 파일이 있는 폴더 = 서비스. 겹치면 가장 바깥 것. 없으면 전체를 하나로."""
+    found = sorted({p.parent for p, _ in iter_files(root, DEP_FILES)}, key=lambda p: len(p.parts))
+    roots: list[Path] = []
+    for d in found:
+        if not any(d == r or r in d.parents for r in roots):
+            roots.append(d)
+    if not roots:
+        return {root.name or "code": root}
+    names = Counter()
+    out = {}
+    for d in roots:
+        nm = d.name if d != root else (root.name or "code")
+        names[nm] += 1
+        out[nm if names[nm] == 1 else f"{nm}-{names[nm]}"] = d
+    return out
+
+
+def extract_api(root: Path) -> tuple[list[dict], list[str], dict]:
+    api, hosts, langs = [], Counter(), Counter()
+    # shortcut: include_router 접두사는 모듈 파일 이름으로만 맞춘다, 같은 이름 모듈이 여러 개면 틀릴 수 있음
+    inc = {m: px for p, _ in iter_files(root, (".py",)) for m, px in INCLUDE_PREFIX.findall(p.read_text(encoding="utf-8", errors="replace"))}
+    for p, rel in iter_files(root):
+        if p.suffix.lower() in LANG:
+            langs[LANG[p.suffix.lower()]] += 1
+        if p.suffix.lower() not in (".py", ".js", ".ts", ".mjs", ".java", ".kt"):
+            continue
+        text = p.read_text(encoding="utf-8", errors="replace")
+        lines = text.splitlines()
+        pre = dict(ROUTER_PREFIX.findall(text))
+        alias = [n.strip() for a, d in DEP_ALIAS.findall(text) if re.search(r"Depends|require|auth|login", d, re.I) for n in a.split(",") if n.strip()]
+        auth_rx = re.compile(AUTH_HINT.pattern + (r"|=\s*(" + "|".join(alias) + r")\b" if alias else ""), re.I)
+        is_test = any(x.startswith("test") for x in PurePosixPath(rel).parts)
+        for i, l in enumerate(lines):
+            if not is_test:
+                hosts.update(h for h in OUT_RE.findall(l) if not re.match(r"(localhost|127\.|example\.|www\.w3\.org)", h))
+            for rx in ROUTE_RES:
+                m = rx.search(l)
+                if not m:
+                    continue
+                g = m.groups()
+                if rx is ROUTE_RES[0]:
+                    meths, path = [g[1]], inc.get(p.stem, "") + pre.get(g[0], "") + g[2]
+                elif rx is ROUTE_RES[1]:
+                    meths = re.findall(r"[A-Za-z]+", g[1] or "GET") or ["GET"]
+                    path = g[0]
+                elif rx is ROUTE_RES[4]:
+                    meths, path = ["ANY"], "/" + g[0].lstrip("^").rstrip("$")
+                else:
+                    meths = [g[0].upper().replace("REQUEST", "ANY")]
+                    path = g[1] or "/"
+                near = "\n".join(lines[max(0, i - 2): i + 4])
+                for mt in meths:
+                    api.append({"method": mt.upper(), "path": path, "file": rel, "line": i + 1,
+                                "auth": "인증 흔적" if auth_rx.search(near) else "확인 안 됨"})
+                break
+    return api, [h for h, _ in hosts.most_common(12)], dict(langs.most_common())
+
+
+def snippet(root: Path, rel: str, line: int, ctx: int = 2) -> str:
+    try:
+        ls = (root / rel).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return ""
+    a, b = max(0, line - 1 - ctx), min(len(ls), line + ctx)
+    return "\n".join(f"{n + 1:>5}  {ls[n][:240]}" for n in range(a, b))
+
+
+def load_clauses():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "compliance"))
+    from ops_compliance.clauses import CLAUSES, LAWS  # noqa: E402
+    return CLAUSES, LAWS
+
+
+def judge(clauses, laws, per: dict[str, list[dict]]) -> list[dict]:
+    rows = []
+    for c in clauses:
+        cells = []
+        for svc, fs in per.items():
+            hit = [f for f in fs if f["rule"] in c["rules"]]
+            if not c["rules"]:
+                cells.append(["na", "자동 판정 규칙 없음 (수동 확인)", []])
+            elif not hit:
+                cells.append(["ok", f"규칙 {len(c['rules'])}개로 찾은 것 없음", []])
+            else:
+                top = max(SEV_RANK.get(f["severity"], 1) for f in hit)
+                cells.append(["bad" if top >= 3 else "mid", " · ".join(dict.fromkeys(f["title"] for f in hit))[:160], hit[:8]])
+        rows.append({"law": c["law"], "article": c["article"], "title": c.get("title", ""), "rules": c["rules"],
+                     "basis": laws[c["law"]]["basis"], "cells": cells})
+    return rows
+
+
+def audit(zpath: Path, offline: bool = False) -> dict:
+    tmp = Path(tempfile.mkdtemp(prefix="zipaudit-"))
+    try:
+        nfiles = safe_extract(zpath, tmp)
+        # 최상위 폴더 하나로 감싼 압축은 그 안을 기준으로
+        kids = [p for p in tmp.iterdir()]
+        base = kids[0] if len(kids) == 1 and kids[0].is_dir() else tmp
+        svcs = find_services(base)
+        clauses, laws = load_clauses()
+        per, info = {}, {}
+        for name, root in svcs.items():
+            fs = [f.to_dict() for f in engine.scan_service(name, root, offline)]
+            for f in fs:
+                f["code"] = snippet(root, f["file"], f["line"]) if f.get("line") else ""
+            per[name] = fs
+            api, hosts, langs = extract_api(root)
+            info[name] = {"dir": root.relative_to(base).as_posix().replace(".", "(최상위)", 1) if root == base else root.relative_to(base).as_posix(), "api": api, "outbound": hosts, "langs": langs,
+                          "deps": [p.name for p in root.iterdir() if p.name in DEP_FILES]}
+        return {"zip": zpath.name, "files": nfiles, "offline": offline, "services": info, "findings": per,
+                "diag": judge(clauses, laws, per),
+                "when": datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).strftime("%Y-%m-%d %H:%M")}
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def render(result: dict) -> str:
+    tpl = (Path(__file__).resolve().parent / "zipaudit_tpl.html").read_text(encoding="utf-8")
+    data = json.dumps(result, ensure_ascii=False).replace("</", "<\\/")
+    return tpl.replace("__DATA__", data)
+
+
+def main(zip_path: str, out: str | None, offline: bool) -> int:
+    z = Path(zip_path)
+    if not zipfile.is_zipfile(z):
+        print(f"zip 파일이 아님: {z}", file=sys.stderr)
+        return 2
+    r = audit(z, offline)
+    o = Path(out) if out else z.with_name(z.stem + "_진단서.html")
+    o.write_text(render(r), encoding="utf-8")
+    bad = sum(1 for row in r["diag"] for c in row["cells"] if c[0] == "bad")
+    print(f"진단서: {o} | 서비스 {len(r['services'])} · API {sum(len(s['api']) for s in r['services'].values())} · 취약 {bad}칸")
+    return 0
