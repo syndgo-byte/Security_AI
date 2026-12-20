@@ -72,7 +72,7 @@ def safe_extract(zpath: Path, dest: Path) -> int:
     return n
 
 
-def find_services(root: Path) -> dict[str, Path]:
+def find_services(root: Path, top: str = "") -> dict[str, Path]:
     """의존성 파일이 있는 폴더 = 서비스. 겹치면 가장 바깥 것. 없으면 전체를 하나로."""
     found = sorted({p.parent for p, _ in iter_files(root, DEP_FILES)}, key=lambda p: len(p.parts))
     roots: list[Path] = []
@@ -80,11 +80,11 @@ def find_services(root: Path) -> dict[str, Path]:
         if not any(d == r or r in d.parents for r in roots):
             roots.append(d)
     if not roots:
-        return {root.name or "code": root}
+        return {top or root.name or "code": root}
     names = Counter()
     out = {}
     for d in roots:
-        nm = d.name if d != root else (root.name or "code")
+        nm = d.name if d != root else (top or root.name or "code")
         names[nm] += 1
         out[nm if names[nm] == 1 else f"{nm}-{names[nm]}"] = d
     return out
@@ -242,7 +242,7 @@ def audit(zpath: Path, offline: bool = False, urls: list[str] | None = None, pas
         # 최상위 폴더 하나로 감싼 압축은 그 안을 기준으로
         kids = [p for p in tmp.iterdir()]
         base = kids[0] if len(kids) == 1 and kids[0].is_dir() else tmp
-        svcs = find_services(base)
+        svcs = find_services(base, base.name if base != tmp else zpath.stem)
         targets = map_urls(urls, list(svcs))
         clauses, laws = load_clauses()
         per, info = {}, {}
@@ -271,6 +271,22 @@ def render(result: dict) -> str:
     tpl = (Path(__file__).resolve().parent / "zipaudit_tpl.html").read_text(encoding="utf-8")
     data = json.dumps(result, ensure_ascii=False).replace("</", "<\\/")
     return tpl.replace("__DATA__", data)
+
+
+def merge(paths: list[str], out: str) -> int:
+    """진단서 HTML 여러 개 → 탭으로 고르는 한 파일 (다시 진단하지 않고 안에 든 결과만 모음)."""
+    rs = []
+    for p in paths:
+        t = Path(p).read_text(encoding="utf-8")
+        m = re.search(r"const (?:R|DATA)=", t)
+        if not m:
+            print(f"진단서가 아님: {p}", file=sys.stderr)
+            return 2
+        d = json.JSONDecoder().raw_decode(t, m.end())[0]  # 뒤에 이어진 JS 는 무시
+        rs += d if isinstance(d, list) else [d]
+    Path(out).write_text(render(rs), encoding="utf-8")
+    print(f"진단서 {len(rs)}개 → {out}")
+    return 0
 
 
 def main(zip_path: str, out: str | None, offline: bool, urls: list[str] | None = None, passive: bool = False) -> int:

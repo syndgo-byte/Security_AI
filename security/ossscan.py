@@ -70,7 +70,7 @@ def semgrep(svc: str, root: Path) -> tuple[list[dict], str]:
     dirs = sorted({d for e, ds in LANG.items() if e in exts for d in ds if (RULES / d).is_dir()})
     if not dirs:
         return [], "Semgrep 대상 언어 없음"
-    cmd = [exe, "scan", *[a for d in dirs for a in ("--config", str(RULES / d))], "--json", "--metrics=off", "--disable-version-check", "-q", "--timeout", "30"]
+    cmd = [exe, "scan", *[a for d in dirs for a in ("--config", str(RULES / d))], "--json", "--metrics=off", "--disable-version-check", "-q", "--timeout", "30", "-j", "2"]
     for d in SKIP:
         cmd += ["--exclude", d]
     p = subprocess.run(cmd + [str(root)], capture_output=True, text=True, encoding="utf-8", env=ENV, timeout=900)

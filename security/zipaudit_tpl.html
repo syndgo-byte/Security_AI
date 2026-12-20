@@ -52,9 +52,28 @@ h3.sub{font-size:13px;color:var(--sl);margin:14px 0 8px;font-weight:600}
 .ex{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}@media(max-width:760px){.ex{grid-template-columns:1fr}}
 .bs{display:inline-block;font-size:11.5px;font-weight:600;border-radius:5px;padding:1px 7px;border:1px solid var(--line)}.bs-guard{color:var(--ok);border-color:#2f4a3a}.bs-req{color:var(--acc);border-color:#2f3e4f}.bs-absent{color:var(--sl)}
 .ex div>span{font-size:11.5px;font-weight:600}.ex .bf{color:var(--bad)}.ex .af{color:var(--ok)}
+.top{position:sticky;top:0;z-index:5;background:var(--p);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-top:8px;padding-bottom:8px}
+.top button{min-height:40px;min-width:44px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:none;color:var(--sl);font:inherit;font-size:14px;cursor:pointer}
+.top button[aria-pressed=true]{color:var(--ink);border-color:var(--acc);background:#7aa2c71a}.top .fs{margin-left:auto;display:flex;gap:6px}
+body{-webkit-text-size-adjust:100%;text-size-adjust:100%}[hidden]{display:none!important}
+/* 폰: 표를 카드로 쌓고 글자를 키움 — 칸이 잘리지 않고, 확대해도 가로로 밀리지 않게 */
+@media(max-width:700px){
+ body{font-size:16px}.wrap{padding:0 12px}h1{font-size:22px}h2{font-size:18px}
+ td small,.muted,.rule,.ev,.meta,thead th,nav.toc a,.kv{font-size:14px}.b,.bs,.tag,.src,.atk,.diff{font-size:13px}code,pre{font-size:13.5px}
+ .box{overflow:visible;background:none;border:0}
+ table,tbody,tr,td{display:block;width:100%}thead,colgroup{display:none}
+ tbody>tr:not(.ar):not(.dt){background:var(--p);border:1px solid var(--line);border-radius:10px;margin-bottom:8px}
+ tr.ar td{border-radius:8px;margin:14px 0 6px}tr.dt>td{border-radius:10px;margin:-4px 0 10px}
+ td{border:0;padding:8px 12px}td[data-l]::before{content:attr(data-l);display:block;font-size:13px;color:var(--sl);margin-bottom:2px}
+ button.rx{padding:4px 0;font-weight:600}.kv,.td .kv{grid-template-columns:1fr}.kv>b{margin-top:6px}
+ .dg{grid-template-columns:1fr}#map{min-width:720px}#s-map .box{overflow-x:auto;border:1px solid var(--line);background:var(--p)}
+}
 </style>
 </head>
 <body>
+<div class="top"><div class="wrap"><span id="tabs" role="group" aria-label="서비스 진단서"></span><span class="fs" role="group" aria-label="글자 크기"><button type="button" id="fm" aria-label="글자 작게">가−</button><button type="button" id="fp" aria-label="글자 크게">가+</button></span></div></div>
+<div id="rep">
 <header><div class="wrap"><h1>소스 코드 보안 진단서</h1><div class="meta" id="meta"></div>
 <nav class="toc"><a href="#s-todo">조치 목록</a><a href="#s-ok">양호 판정 근거</a><a href="#s-map">계통도</a><a href="#s-api">API 목록</a><a href="#s-sast">1. 정적 진단 (SAST)</a><a href="#s-dast">2. 동적 진단 (DAST)</a><a href="#s-law">3. 종합 (법령 · 기준)</a></nav></div></header>
 <section><div class="wrap"><div class="kpi" id="kpi"></div></div></section>
@@ -73,9 +92,19 @@ h3.sub{font-size:13px;color:var(--sl);margin:14px 0 8px;font-weight:600}
 <section id="s-law"><div class="wrap"><h2>3. 종합 — 법령 · 기준 조항별</h2>
 <p class="rule"><span class="b b-bad">취약</span>심각 · 높음 발견<span class="b b-mid">부분</span>중간 · 낮음 발견<span class="b b-ok">발견 없음</span>연결된 자동 규칙이 아무것도 못 찾음 — 조항을 지켰다는 확인이 아님, 보관 기간 · 절차 · 문서는 사람이 확인<span class="b b-na">수동</span>자동 판정 규칙 없음<span id="lgd"></span> — 조항을 누르면 근거</p>
 <div class="box"><table id="diag"><thead></thead><tbody></tbody></table></div></div></section>
+</div>
 <script>
-{
-const R=__DATA__;
+const DATA=__DATA__,LIST=Array.isArray(DATA)?DATA:[DATA],REP=document.getElementById('rep'),BODY=REP.innerHTML;
+document.addEventListener('click',ev=>{const b=ev.target.closest('button.rx');if(!b)return;const o=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',o);document.getElementById(b.getAttribute('aria-controls')).hidden=!o});
+/* 글자 크기: zoom 은 화면 폭 안에서 다시 줄바꿈되므로 확대해도 가로 스크롤이 안 생김 */
+let fz=+(localStorage.getItem('rep-zoom')||1);const fzSet=d=>{fz=Math.min(2,Math.max(.8,Math.round((fz+d)*10)/10));REP.style.zoom=fz;localStorage.setItem('rep-zoom',fz)};
+fzSet(0);document.getElementById('fm').onclick=()=>fzSet(-.1);document.getElementById('fp').onclick=()=>fzSet(.1);
+const TB=document.getElementById('tabs'),nm=R=>String(R.zip||'').replace(/\.zip$/i,'')||Object.keys(R.services)[0];
+if(LIST.length>1)TB.innerHTML=LIST.map((R,i)=>`<button type="button" data-i="${i}" aria-pressed="${!i}">${nm(R).replace(/[&<>"']/g,'')}</button>`).join(' ');
+else TB.innerHTML='<b>소스 코드 보안 진단서</b>';
+TB.onclick=ev=>{const b=ev.target.closest('button[data-i]');if(!b)return;TB.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));draw(LIST[+b.dataset.i]);scrollTo(0,0)};
+function draw(R){
+REP.innerHTML=BODY;
 const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const SV=Object.keys(R.services),W={ok:'양호',mid:'부분',bad:'취약',na:'수동'},W2={...W,na:'판단 불가'};
 const PAL=['#7aa2c7','#a08ac9','#6fb5ad','#c98a8a','#9fb46b','#c79a6b'],COL=Object.fromEntries(SV.map((s,i)=>[s,PAL[i%PAL.length]]));
@@ -160,7 +189,6 @@ document.querySelector('#diag tbody').innerHTML=laws.map(l=>{const rs=R.diag.fil
  return `<tr><td><button type="button" class="rx" aria-expanded="false" aria-controls="d${i}">${e(r.article)}</button><small>${e(r.title)}</small></td>${r.cells.map(c=>`<td>${cellH(c)}</td>`).join('')}</tr>
  <tr class="dt" id="d${i}" hidden><td colspan="${SV.length+1}"><div class="muted">코드 규칙: ${r.rules.length?r.rules.map(x=>`<code>${e(x)}</code>`).join(' · '):'없음'}${HD?` · 실제 응답 규칙: ${r.drules.length?r.drules.map(x=>`<code>${e(x)}</code>`).join(' · '):'없음'}`:''}</div>
  <div class="dg">${r.cells.map((c,j)=>`<div class="dc"><h4>${e(SV[j])}</h4>${cellH(c)}${c[2].map(fH).join('')}${c.length>3?c[5].map(fH).join(''):''}</div>`).join('')}</div></td></tr>`}).join('')}).join('');
-document.addEventListener('click',ev=>{const b=ev.target.closest('button.rx');if(!b)return;const o=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',o);document.getElementById(b.getAttribute('aria-controls')).hidden=!o});
 addEventListener('claude:export',ev=>ev.detail.setRows('#diag',R.diag.map(r=>({법령:r.law,조항:r.article,내용:r.title,...Object.fromEntries(SV.map((s,j)=>{const c=r.cells[j];return[s,WL[c[0]]+' · '+c[1]+(c.length>3?` / 실제 ${WL[c[3]]} · ${c[4]}${c[6]?' (불일치)':''}`:'')]}))}))));
 
 /* 1. SAST: 분류별 항목 × 서비스 */
@@ -191,7 +219,11 @@ else{
   ${DV.map(s=>{const c=cellOf(s,x.key);return`<div class="dc" style="margin-bottom:10px"><h4>${e(s)} ${vb(c.v)}</h4><div class="muted">판정 이유: ${e(c.why)}</div>${c.hits.length?`<ul class="muted">${c.hits.map(h=>`<li>${e(h)}</li>`).join('')}</ul>`:''}<h3 class="sub">근거: 보낸 요청 ${c.nreq}개${c.nreq>c.reqs.length?` 중 ${c.reqs.length}개 표시`:''}</h3>${rqH(c.reqs)}</div>`}).join('')}${fixH(x.fix)}</td></tr>`}).join('')).join('');
  addEventListener('claude:export',ev=>ev.detail.setRows('#dast',base.map(x=>({분류:x.cat,항목:x.name,'점검 방법':x.how,...Object.fromEntries(DV.map(s=>{const c=cellOf(s,x.key);return[s,W2[c.v]+' · '+c.why]})),조치:x.fix}))));
 }
+/* 폰 카드 보기에서 칸 이름을 보이게 */
+REP.querySelectorAll('table').forEach(t=>{const hs=[...t.querySelectorAll('thead th')].map(h=>h.textContent);
+ t.querySelectorAll('tbody>tr:not(.ar):not(.dt)').forEach(r=>[...r.children].forEach((c,i)=>{if(hs[i])c.dataset.l=hs[i]}))});
 }
+draw(LIST[0]);
 </script>
 </body>
 </html>

@@ -69,8 +69,14 @@ def main(argv=None) -> int:
     za.add_argument("--offline", action="store_true", help="OSV 조회 안 함 (패키지명·버전 외부 전송 없음)")
     za.add_argument("--url", action="append", help="동적 진단: 실행 중인 서비스 주소 (이름=주소, 서비스 하나면 주소만). GET 만 보냄")
     za.add_argument("--passive", action="store_true", help="동적 진단에서 공격 문자열(따옴표 · 스크립트 표식 · ../) 요청을 보내지 않음")
+    mr = sub.add_parser("merge-reports", help="진단서 HTML 여러 개를 탭 한 파일로")
+    mr.add_argument("html", nargs="+")
+    mr.add_argument("-o", "--out", required=True)
     args = p.parse_args(argv)
 
+    if args.cmd == "merge-reports":
+        from . import zipaudit
+        return zipaudit.merge(args.html, args.out)
     if args.cmd == "audit-zip":
         from . import zipaudit
         return zipaudit.main(args.zip, args.out, args.offline, args.url, args.passive)
