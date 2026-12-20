@@ -135,6 +135,35 @@ def snippet(root: Path, rel: str, line: int, ctx: int = 2) -> str:
     return "\n".join(f"{n + 1:>5}  {ls[n][:240]}" for n in range(a, b))
 
 
+COMMENT = ("#", "//", "*", '"""', "'''", "<!--")
+
+
+def find_guards(root: Path) -> dict[str, dict]:
+    """양호 근거: 항목별 보호 코드 위치 (최대 3곳 + 총 개수). 읽기만 한다."""
+    pats = {k: (re.compile(rx, re.I | re.M), ext) for k, (rx, ext, _) in checklist.GUARD.items()}
+    out = {k: {"n": 0, "locs": []} for k in pats}
+    for path, rel in iter_files(root):
+        names = [k for k, (_, ext) in pats.items() if path.suffix.lower() in ext or path.name in ext]
+        if not names:
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        lines = text.splitlines()
+        for k in names:
+            seen = set()
+            for m in pats[k][0].finditer(text):
+                ln = text.count("\n", 0, m.start()) + 1
+                src = lines[ln - 1].strip() if ln <= len(lines) else ""
+                # 주석 · 설명 문자열은 보호 코드가 아님
+                if ln in seen or src.startswith(COMMENT):
+                    continue
+                seen.add(ln)
+                g = out[k]
+                g["n"] += 1
+                if len(g["locs"]) < 3:
+                    g["locs"].append({"file": rel, "line": ln, "code": snippet(root, rel, ln, 1)})
+    return out
+
+
 def load_clauses():
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "compliance"))
     from ops_compliance.clauses import CLAUSES, LAWS  # noqa: E402
@@ -207,7 +236,7 @@ def audit(zpath: Path, offline: bool = False, urls: list[str] | None = None, pas
             for a in api:
                 a["code"] = snippet(root, a["file"], a["line"], 3)
             info[name] = {"dir": root.relative_to(base).as_posix().replace(".", "(최상위)", 1) if root == base else root.relative_to(base).as_posix(), "api": api, "outbound": hosts, "langs": langs,
-                          "deps": [p.name for p in root.iterdir() if p.name in DEP_FILES]}
+                          "deps": [p.name for p in root.iterdir() if p.name in DEP_FILES], "guards": find_guards(root)}
         dper = {n: dast.run(n, u, info[n]["api"], passive) for n, u in targets.items()}
         sast = checklist.sast_items(per, info)
         return {"zip": zpath.name, "files": nfiles, "offline": offline, "services": info, "findings": per,

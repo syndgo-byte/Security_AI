@@ -50,14 +50,17 @@ h3.sub{font-size:13px;color:var(--sl);margin:14px 0 8px;font-weight:600}
 .td .kv{grid-template-columns:110px 1fr;margin:10px 0 0}.td .kv>b{padding-top:1px}
 .loc{margin-bottom:8px}.loc code{color:var(--ink)}.loc .fx{color:var(--acc);font-size:12.5px}
 .ex{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}@media(max-width:760px){.ex{grid-template-columns:1fr}}
+.bs{display:inline-block;font-size:11.5px;font-weight:600;border-radius:5px;padding:1px 7px;border:1px solid var(--line)}.bs-guard{color:var(--ok);border-color:#2f4a3a}.bs-req{color:var(--acc);border-color:#2f3e4f}.bs-absent{color:var(--sl)}
 .ex div>span{font-size:11.5px;font-weight:600}.ex .bf{color:var(--bad)}.ex .af{color:var(--ok)}
 </style>
 </head>
 <body>
 <header><div class="wrap"><h1>소스 코드 보안 진단서</h1><div class="meta" id="meta"></div>
-<nav class="toc"><a href="#s-todo">조치 목록</a><a href="#s-map">계통도</a><a href="#s-api">API 목록</a><a href="#s-sast">1. 정적 진단 (SAST)</a><a href="#s-dast">2. 동적 진단 (DAST)</a><a href="#s-law">3. 종합 (법령 · 기준)</a></nav></div></header>
+<nav class="toc"><a href="#s-todo">조치 목록</a><a href="#s-ok">양호 판정 근거</a><a href="#s-map">계통도</a><a href="#s-api">API 목록</a><a href="#s-sast">1. 정적 진단 (SAST)</a><a href="#s-dast">2. 동적 진단 (DAST)</a><a href="#s-law">3. 종합 (법령 · 기준)</a></nav></div></header>
 <section><div class="wrap"><div class="kpi" id="kpi"></div></div></section>
 <section id="s-todo"><div class="wrap"><h2>조치 목록 — 무엇이 취약하고 어떻게 고치나</h2><p class="rule" id="todo-note"></p><div id="todo"></div></div></section>
+<section id="s-ok"><div class="wrap"><h2>양호 판정 근거 — 왜 양호로 봤나</h2><p class="rule" id="ok-note"></p>
+<div class="box"><table id="okt"><colgroup><col style="width:24%"><col style="width:8%"><col style="width:12%"><col style="width:14%"><col></colgroup><thead><tr><th>항목</th><th>구분</th><th>서비스</th><th>근거</th><th>판정 이유</th></tr></thead><tbody></tbody></table></div></div></section>
 <section id="s-map"><div class="wrap"><h2>서비스 계통도</h2><div class="box"><svg id="map" role="img" aria-label="서비스 계통도"></svg></div></div></section>
 <section id="s-api"><div class="wrap"><h2>API 목록</h2><div class="ctl" id="sf"></div>
 <div class="box"><table id="api"><colgroup></colgroup><thead></thead><tbody></tbody></table></div></div></section>
@@ -93,6 +96,20 @@ document.getElementById('todo').innerHTML=TD.map((t,i)=>`<div class="td v-${t.v}
 <div class="kv"><b>어디에 · 무엇이</b><div>${t.locs.map(l=>`<div class="loc"><code>${e(l.where)}</code> <span class="muted">${e(l.what)}</span>${l.code?`<pre>${e(l.code)}</pre>`:''}${l.fix?`<div class="fx">이 줄의 조치: ${e(l.fix)}</div>`:''}</div>`).join('')||'<span class="muted">위치 정보 없음 (설정이 없어서 생긴 판정)</span>'}${t.more?`<div class="muted">외 ${t.more}곳 — 아래 ${t.src} 표에서 전체 확인</div>`:''}</div>
 ${t.risk?`<b>왜 위험한가</b><span>${e(t.risk)}</span>`:''}<b>고치는 법</b><div>${e(t.fix)}${t.examples.map(x=>`<div class="ex"><div><span class="bf">예시 · 고치기 전 (${e(x.lang)})</span><pre>${e(x.before)}</pre></div><div><span class="af">예시 · 고친 후</span><pre>${e(x.after)}</pre></div></div>`).join('')}</div></div></div>`).join('');
 addEventListener('claude:export',ev=>ev.detail.setRows('#todo',TD.map(t=>({판정:W2[t.v],구분:t.src,서비스:t.svc,항목:t.name,위치:t.locs.map(l=>l.where).join(', '),문제:t.why,위험:t.risk,조치:t.fix}))));
+
+/* 양호 근거: SAST 는 보호 코드 위치, DAST 는 보낸 요청 · 받은 상태 */
+const BS={guard:'보호 코드 확인',absent:'위험 패턴 없음',req:'요청으로 확인'};
+const OK=[];(R.sast||[]).forEach(x=>x.cells.forEach((c,j)=>{if(c.v==='ok')OK.push({src:'SAST',name:x.name,cat:x.cat,svc:SV[j],basis:c.basis||'absent',why:c.why,how:x.how,scope:c.scope,guards:c.guards||[],reqs:[]})}));
+Object.entries(R.dast||{}).forEach(([s,d])=>(d.items||[]).forEach(x=>{if(x.v==='ok')OK.push({src:'DAST',name:x.name,cat:x.cat,svc:s,basis:'req',why:x.why,how:x.how,scope:`요청 ${x.nreq}개`,guards:[],reqs:x.reqs})}));
+OK.sort((a,b)=>(a.basis==='absent')-(b.basis==='absent'));
+const okN=k=>OK.filter(o=>o.basis===k).length;
+document.getElementById('ok-note').innerHTML=`양호 ${OK.length}칸<span class="bs bs-guard" style="margin-left:10px">보호 코드 확인</span> ${okN('guard')} — 위험 패턴이 없고, 막는 코드도 찾음<span class="bs bs-req" style="margin-left:10px">요청으로 확인</span> ${okN('req')} — 실제로 보낸 요청에서 문제 응답 없음<span class="bs bs-absent" style="margin-left:10px">위험 패턴 없음</span> ${okN('absent')} — 위험 코드는 없지만 막는 코드도 못 찾음 (기능이 없거나 다른 방식, 확인 권장) · 줄을 누르면 근거`;
+document.querySelector('#okt tbody').innerHTML=OK.map((o,i)=>`<tr><td><button type="button" class="rx" aria-expanded="false" aria-controls="ok${i}">${e(o.name)}</button><small>${e(o.cat)}</small></td><td><span class="tag">${o.src}</span></td><td>${e(o.svc)}</td><td><span class="bs bs-${o.basis}">${BS[o.basis]}</span></td><td class="muted">${e(o.why)}</td></tr>
+<tr class="dt" id="ok${i}" hidden><td colspan="5"><div class="kv"><b>점검 방법</b><span>${e(o.how)}</span><b>점검 범위</b><span>${e(o.scope)}</span></div>
+${o.guards.length?`<h3 class="sub">찾은 보호 코드 (일부)</h3>${o.guards.map(g=>`<div class="ev"><b>${e(g.file)}:${g.line}</b><pre>${e(g.code)}</pre></div>`).join('')}`:''}
+${o.reqs.length?`<h3 class="sub">보낸 요청 → 받은 응답 (일부)</h3><table class="rq"><colgroup><col style="width:46%"><col style="width:10%"><col></colgroup><tbody>${o.reqs.slice(0,10).map(r=>`<tr><td><code>${e(r.req)}</code></td><td>${r.status||'—'}</td><td class="muted">${e(r.ctype)} · ${r.len}바이트 ${e((r.body||'').slice(0,90))}</td></tr>`).join('')}</tbody></table>`:''}
+${o.basis==='absent'?'<div class="muted">보호 코드를 찾지 못했다는 것은 안전 증명이 아님 — 해당 기능이 있는지 담당자가 확인</div>':''}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">양호 판정 없음</td></tr>';
+addEventListener('claude:export',ev=>ev.detail.setRows('#okt',OK.map(o=>({항목:o.name,구분:o.src,서비스:o.svc,근거:BS[o.basis],'판정 이유':o.why,'보호 코드':o.guards.map(g=>g.file+':'+g.line).join(', ')}))));
 
 /* 계통도: 맨 위 압축 파일 → 서비스 상자 → 아래로 API 묶음(첫 경로 단위), 노란 가지는 외부 호출 */
 const map=document.getElementById('map'),CW=280,GAP=30,TOPY=120;

@@ -8,6 +8,8 @@
 """
 from __future__ import annotations
 
+from collections import Counter
+
 import re
 from urllib.parse import quote, urljoin, urlsplit
 
@@ -246,7 +248,8 @@ def run(svc: str, base: str, api: list[dict], passive: bool = False) -> dict:
         if it["hits"]:
             it["why"] = f"{len(it['hits'])}건: " + " · ".join(it["hits"][:4])
         elif not it["why"]:
-            it["why"] = f"요청 {len(it['reqs'])}개를 보냈고 문제 응답 없음"
+            st = Counter(str(r.get("status") or "연결 실패") for r in it["reqs"])
+            it["why"] = f"요청 {len(it['reqs'])}개를 보냈고 문제 응답 없음 (응답 상태 " + ", ".join(f"{k}×{n}" for k, n in st.most_common(5)) + ")"
         items.append({"cat": cat, "name": name, "what": what, "how": how, "attack": attack, "fix": fix, "key": key,
                       "v": it["v"], "why": it["why"][:400], "hits": it["hits"][:12], "evs": it["evs"][:6], "reqs": it["reqs"][:30], "nreq": len(it["reqs"])})
     return {"url": base, "error": "", "items": items, "findings": list({f["id"]: f for f in findings}.values()),

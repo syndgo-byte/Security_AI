@@ -133,14 +133,21 @@ def sast_items(per: dict[str, list[dict]], info: dict[str, dict]) -> list[dict]:
                         hits.append({"rule": "WRITE-NOAUTH", "severity": "medium", "title": "인증 흔적 없는 쓰기 API",
                                      "file": a["file"], "line": a["line"], "detail": f"{a['method']} {a['path']}", "code": a.get("code", "")})
                 scope += f" · 쓰기 API {sum(a['method'] in WRITE for a in info[svc]['api'])}개"
+            g = info[svc].get("guards", {}).get(name, {"n": 0, "locs": []})
+            basis = ""
             if hits:
                 v = worst(hits)
                 why = f"{len(hits)}건 발견: " + " · ".join(dict.fromkeys(h["title"] for h in hits))
             elif not need:
                 v, why = "na", f"점검 대상 없음 ({scope})"
+            elif g["n"]:
+                v, basis = "ok", "guard"
+                why = f"위험 패턴 없음 + 보호 코드 {g['n']}곳 확인 ({GUARD[name][2]})"
             else:
-                v, why = "ok", f"{scope}에서 해당 패턴을 찾지 못함"
-            cells.append({"v": v, "why": why[:220], "scope": scope, "hits": hits[:12], "more": max(0, len(hits) - 12)})
+                v, basis = "ok", "absent"
+                why = f"{scope}에서 위험 패턴을 찾지 못함 · 보호 코드도 찾지 못함 (해당 기능이 없거나 다른 방식일 수 있어 확인 권장)"
+            cells.append({"v": v, "why": why[:220], "scope": scope, "hits": hits[:12], "more": max(0, len(hits) - 12),
+                          "basis": basis, "guards": g["locs"], "nguard": g["n"]})
         rows.append({"cat": cat, "name": name, "what": what, "how": how, "rules": [r for r in rules if not r.startswith("@")],
                      "fix": fix, "cells": cells})
     return rows
@@ -236,3 +243,30 @@ def todo(sast: list[dict], dper: dict[str, dict], services: list[str]) -> list[d
         risk, ex = GUIDE.get(t["name"], ("", []))
         t.update(risk=risk, fix=fixes[t["src"], t["name"]], examples=[{"lang": a, "before": b, "after": c} for a, b, c in ex])
     return sorted(out, key=lambda t: (t["v"] != "bad", t["src"], t["svc"]))
+
+
+# 양호 근거용 보호 코드: 항목 이름 → (찾을 정규식, 대상 확장자 · 파일 이름, 보호 장치 설명). 찾으면 '보호 코드 확인', 없으면 '위험 패턴 없음'.
+_PY, _JS = (".py",), (".js", ".ts", ".jsx", ".tsx", ".html", ".vue")
+_CODE = _PY + _JS
+GUARD = {
+    "SQL 삽입": (r"""\.execute\(\s*(f?)["'][^"']*(\?|%s|:\w+)[^"']*["']\s*,|\bselect\(\w|\.query\(\w|\.filter(_by)?\(""", _PY, "바인딩 변수(? · %s · :name) 로 넘기는 쿼리 · ORM"),
+    "코드 삽입": (r"json\.loads|yaml\.safe_load|ast\.literal_eval|JSON\.parse", _CODE, "데이터를 코드 대신 json · safe_load 로 해석"),
+    "운영체제 명령어 삽입": (r"subprocess\.(run|call|Popen|check_output|check_call)\(\s*\[", _PY, "셸 없이 인자 목록으로 실행"),
+    "크로스사이트 스크립트(XSS)": (r"\.textContent\s*=|createTextNode|escape\w*\(|html\.escape|markupsafe|\bautoescape", _JS + _PY, "값을 텍스트로 넣거나 이스케이프"),
+    "자원 고갈 (제한 없는 조회)": (r"\bLIMIT\s+(\?|%s|:\w+|\d+)|\.limit\(|fetchmany|paginat", _PY, "조회 건수 제한 (LIMIT · 페이지)"),
+    "적절한 인증 없는 중요 기능": (r"Depends\(\s*\w*(auth|user|login|session|require|partner|admin|current)\w*|login_required|@require\w*|get_current_user", _PY, "라우트에 붙은 인증 의존성"),
+    "부적절한 인가 · 토큰 검증": (r"jwt\.decode\([^)]*algorithms\s*=|hmac\.compare_digest|secrets\.compare_digest", _PY, "서명 · 토큰 비교 검증"),
+    "취약한 암호 알고리즘": (r"argon2|bcrypt|scrypt|pbkdf2|PasswordHasher|hash_password\(", _PY, "느린 비밀번호 해시 사용"),
+    "중요정보 평문 저장": (r"argon2|bcrypt|scrypt|pbkdf2|PasswordHasher|hash_password\(|AESGCM|Fernet|fieldcrypt|encrypt\(", _PY, "해시 · 암호화 후 저장"),
+    "하드코드된 중요정보": (r"os\.environ|os\.getenv|getenv\(|process\.env|load_dotenv", _CODE, "키 · 비밀번호를 환경 변수에서 읽음"),
+    "부적절한 인증서 유효성 검증": (r"ssl\.create_default_context|cafile\s*=|verify\s*=\s*(True|[\"'/])", _PY, "인증서 검증 사용"),
+    "반복된 인증 시도 제한": (r"(fail|attempt)\w*\s*(>=|>|\+=)|lockout|locked_until|too.many|status_code\s*=\s*429|\b429\b", _PY, "실패 횟수 · 잠금 처리"),
+    "비밀번호 정책": (r"len\(\s*\w*(pw|password|passwd)\w*\s*\)\s*(<|>=|>)|(pw|password|passwd)\w*\s*:\s*\w+\s*=\s*Field\([^)]*min_length|name=[\"']?password[^>]*minlength|MIN_PW|validate_password\w*\(|password_policy", _CODE, "비밀번호 길이 검사"),
+    "쿠키 · CORS 보안 설정": (r"[\"']?httponly[\"']?\s*[:=]\s*True|[\"']?samesite[\"']?\s*[:=]|allow_origins\s*=\s*\[\s*[^\]\s*]", _PY, "쿠키 속성 · 허용 출처 목록"),
+    "안전하지 않은 임시 파일": (r"mkstemp|NamedTemporaryFile|TemporaryDirectory|mkdtemp", _PY, "안전한 임시 파일 함수"),
+    "오류 메시지 정보노출": (r"exception_handler|errorhandler|debug\s*=\s*False|DEBUG\s*=\s*os\.", _PY, "오류 처리기 · 디버그 끔"),
+    "불충분한 세션 관리": (r"[\"']exp[\"']\s*:|max_age\s*=|expires\s*=|SESSION_TTL|TTL\s*=|timedelta\(", _PY, "세션 · 토큰 만료 설정"),
+    "접속기록 보관": (r"logging\.getLogger|access_log|audit_log|AUDIT|logger\.(info|warning)", _PY, "접속 · 감사 로그 기록"),
+    "취약한 외부 구성요소": (r"^\s*[\w.\-\[\]]+\s*==\s*\d", (".txt",), "== 로 고정한 의존성 버전"),
+    "배포 설정 강화": (r"^\s*USER\s+\w|cap_drop|no-new-privileges|127\.0\.0\.1:\d+:|NoNewPrivileges|ProtectSystem", ("Dockerfile", ".yml", ".yaml", ".service"), "비 root 실행 · 권한 제한"),
+}

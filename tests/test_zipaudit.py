@@ -112,6 +112,9 @@ def test_dast_matches_code_with_live_responses(tmp_path):
     assert {i["key"]: i for i in quiet["dast"]["api"]["items"]}["sqli"]["v"] == "na"
     sast = {x["name"]: x for x in r["sast"]}
     assert sast["적절한 인증 없는 중요 기능"]["cells"][0]["v"] == "mid"  # POST /w 인증 흔적 없음
+    ok = sast["코드 삽입"]["cells"][0]  # 양호 근거: json.loads 같은 보호 코드 위치, 없으면 '위험 패턴 없음'
+    assert ok["v"] == "ok" and ok["basis"] in ("guard", "absent") and (ok["guards"] or ok["basis"] == "absent")
+    assert "응답 상태" in {i["key"]: i for i in r["dast"]["api"]["items"]}["trav"]["why"]
     td = {(t["src"], t["name"]): t for t in r["todo"]}
     sq = td["DAST", "SQL 삽입"]  # 조치 목록: 보낸 요청 · 받은 응답 · 위험 · 고친 예시까지
     assert sq["v"] == "bad" and sq["locs"][0]["where"].startswith("GET /") and "OperationalError" in sq["locs"][0]["code"]
