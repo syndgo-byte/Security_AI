@@ -62,6 +62,7 @@ API도 `dry_run=true`가 기본이며 실제 적용은 `dry_run=false`.
 ```
 pip install -e .[dev]
 python -m security scan [--service EMSv3] [--offline]
+python -m security audit-zip 코드.zip [-o 진단서.html] [--offline]   # 압축 소스 정적 진단 (안의 코드는 실행 안 함)
 python -m security list [--severity high] [--status open]   # --json: 기계용 출력(ops/compliance 가 읽음)
 python -m security targets                      # 진단 대상 목록 JSON (code · web)
 python -m security show <id>                # 상세 + diff
