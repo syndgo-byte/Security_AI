@@ -11,7 +11,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import apireg, offline, report_xlsx as rx, zipaudit
+from . import apireg, offline, proxyconf, report_xlsx as rx, zipaudit
 from .ai import gate
 
 BG, PANEL, LINE, INK, MUTED, ACC, RED, AMB = "#141517", "#1b1c20", "#2c2e34", "#d9dbe0", "#7d828d", "#7aa2c7", "#e07a72", "#d9b45a"
@@ -89,8 +89,7 @@ def draw_map(cv: tk.Canvas, info: dict):
         top = y
         for g, xs in items:
             bad = any((name, a["path"]) in cand for a in xs)
-            gid = f"{xs[0]['gid']} :{xs[0]['iport']}  " if xs and xs[0].get("gid") and g != "그 외" else ""
-            box(X[1], y, W[1], f"{gid}{g}  ({len(xs)})" + ("  · 후보" if bad else ""), RED if bad else LINE)
+            box(X[1], y, W[1], f"{g}  ({len(xs)})" + ("  · 후보" if bad else ""), RED if bad else LINE)
             uy.append(y)
             y += H + GAP
         mid = (top + y - GAP - H) / 2
@@ -363,6 +362,18 @@ class App:
             if hasattr(os, "startfile"):
                 os.startfile(p)
         ttk.Button(f, text="엑셀로 저장하고 열기", style="Go.TButton", command=save).pack(anchor="w")
+
+        def proxy():
+            d = filedialog.askdirectory(title="프록시 설정을 저장할 폴더")
+            if not d:
+                return
+            try:
+                fs = proxyconf.write(apireg.load(), self.job.info, Path(d))
+            except ValueError as e:
+                return messagebox.showerror("프록시 설정", str(e))
+            self.say(f"프록시 설정 {len(fs)}개 저장: {d} (적용은 담당자가. 서비스_IP · 인증서는 채워 넣을 것)")
+        ttk.Label(f, text="\nAPI 번호를 접속 기록에 남기고 묶음별 내부 포트로 나누는 nginx 설정 (앞단용 · 서비스 PC용)", style="Muted.TLabel").pack(anchor="w")
+        ttk.Button(f, text="프록시 설정 내보내기", command=proxy).pack(anchor="w", pady=(4, 0))
 
     def quit(self):
         if self.job:

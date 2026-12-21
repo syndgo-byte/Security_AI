@@ -86,11 +86,23 @@ def main(argv=None) -> int:
     up.add_argument("--eco", action="append", help="OSV 생태계 (기본 PyPI, npm)")
     sub.add_parser("update-apply", help="[폐쇄망] 반입한 업데이트 zip 검증 후 data/ 에 넣기").add_argument("zip")
     sub.add_parser("update-status", help="반입된 오프라인 데이터 날짜")
+    pc = sub.add_parser("api-proxy", help="API 번호표 → nginx 설정(앞단: API 번호 기록 · 묶음별 포트 / 서비스 PC: 포트 → 앱)")
+    pc.add_argument("--service")
+    pc.add_argument("--host", default="서비스_IP", help="앞단에서 본 서비스 PC 주소")
+    pc.add_argument("-o", "--out", required=True, help="저장 폴더")
     iv = sub.add_parser("inventory", help="자산 목록: API · 포트(코드 × 실제 열림) · 외부 주소")
     iv.add_argument("--service")
     iv.add_argument("-o", "--out", help="HTML 로 저장 (없으면 JSON 출력)")
     args = p.parse_args(argv)
 
+    if args.cmd == "api-proxy":
+        from . import apireg, inventory, proxyconf
+        t = load_targets()
+        svcs = inventory.collect({args.service: t[args.service]} if args.service else t, live={})["services"]
+        reg = apireg.assign(svcs)
+        for f in proxyconf.write(reg, svcs, Path(args.out), args.host):
+            print(f)
+        return 0
     if args.cmd == "inventory":
         from . import inventory
         t = load_targets()

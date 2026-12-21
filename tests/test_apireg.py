@@ -27,3 +27,16 @@ def test_other_service_untouched(tmp_path):
     apireg.assign(_info([("GET", "/x")]), reg)
     r = apireg.assign({"other": {"api": [], "ports": []}}, reg)
     assert not r["apis"]["svc|GET|/x"]["gone"]
+
+
+def test_proxy_conf(tmp_path):
+    import re
+    from security import proxyconf
+    info = _info([("GET", "/items/{i}"), ("DELETE", "/admin/items/{i}"), ("ANY", "/x")], ports=(8000,))
+    reg = apireg.assign(info, tmp_path / "r.json")
+    front, stream = proxyconf.nginx(reg, "svc", 8000, "10.0.0.5")
+    rx = proxyconf.path_rx("GET", "/items/{i}").strip('"~')
+    assert re.match(rx, "GET /items/42") and not re.match(rx, "GET /items/42/x")
+    assert "API-002;" in front and "proxy_hide_header X-User-Id" in front and "http://10.0.0.5:$api_port_svc" in front
+    assert front.index("/admin/items") < front.index("/items/[^/]+$\"")  # 긴 주소가 먼저
+    assert "listen 18100; proxy_pass 127.0.0.1:8000;" in stream and stream.count("listen") == 2  # 관리자용 · 공개

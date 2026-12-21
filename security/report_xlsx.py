@@ -44,7 +44,7 @@ def api_rows(info: dict) -> list[list]:
             cand = noauth and (a["method"] in WRITE or scope(a["path"]) != "일반")
             out.append([name, a["method"], DO.get(a["method"], a["method"]), a["path"], "있음" if not noauth else "못 찾음",
                         scope(a["path"]), ports(s), f"{a['file']}:{a['line']}", "후보" if cand else "",
-                        a.get("id", ""), f"{a['gid']} :{a['iport']}" if a.get("gid") else ""])
+                        a.get("id", ""), f"{a['gid']} {a['kind']} :{a['iport']}" if a.get("gid") else ""])
     return out
 
 
