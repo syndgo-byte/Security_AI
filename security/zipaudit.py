@@ -235,37 +235,69 @@ def map_urls(urls: list[str], names: list[str]) -> dict[str, str]:
     return out
 
 
-def audit(zpath: Path, offline: bool = False, urls: list[str] | None = None, passive: bool = False) -> dict:
-    tmp = Path(tempfile.mkdtemp(prefix="zipaudit-"))
-    try:
-        nfiles = safe_extract(zpath, tmp)
-        # 최상위 폴더 하나로 감싼 압축은 그 안을 기준으로
-        kids = [p for p in tmp.iterdir()]
-        base = kids[0] if len(kids) == 1 and kids[0].is_dir() else tmp
-        svcs = find_services(base, base.name if base != tmp else zpath.stem)
-        targets = map_urls(urls, list(svcs))
-        clauses, laws = load_clauses()
-        per, info = {}, {}
-        for name, root in svcs.items():
+class Job:
+    """진단 한 건을 단계별로: 구조(API·포트) → 정적 분석 → 동적 분석. 압축은 임시 폴더에 풀고, 폴더는 그 자리에서 읽기만."""
+
+    def __init__(self, src: Path):
+        self.src, self.tmp = Path(src), None
+        if self.src.is_dir():
+            base, self.files = self.src, sum(1 for _ in iter_files(self.src))
+        else:
+            self.tmp = Path(tempfile.mkdtemp(prefix="zipaudit-"))
+            self.files = safe_extract(self.src, self.tmp)
+            kids = list(self.tmp.iterdir())  # 최상위 폴더 하나로 감싼 압축은 그 안을 기준으로
+            base = kids[0] if len(kids) == 1 and kids[0].is_dir() else self.tmp
+        self.base = base
+        self.svcs = find_services(base, base.name if base != self.tmp else self.src.stem)
+        self.info, self.per, self.sast, self.dper = {}, {}, [], {}
+
+    def structure(self) -> dict:
+        base = self.base
+        for name, root in self.svcs.items():
+            api, hosts, langs = extract_api(root)
+            for a in api:
+                a["code"] = snippet(root, a["file"], a["line"], 3)
+            self.info[name] = {"dir": root.relative_to(base).as_posix().replace(".", "(최상위)", 1) if root == base else root.relative_to(base).as_posix(), "api": api, "outbound": hosts, "langs": langs,
+                               "deps": [p.name for p in root.iterdir() if p.name in DEP_FILES], "guards": find_guards(root),
+                               "ports": inventory.code_ports(root), "stores": inventory.stores(root)}
+        return self.info
+
+    def static(self, offline: bool = True) -> list[dict]:
+        for name, root in self.svcs.items():
             fs = [f.to_dict() for f in engine.scan_service(name, root, offline)]
             tf, tnotes = ossscan.run(name, root)
             fs += tf
             for f in fs:
                 f["code"] = snippet(root, f["file"], f["line"]) if f.get("line") else ""
-            per[name] = fs
-            api, hosts, langs = extract_api(root)
-            for a in api:
-                a["code"] = snippet(root, a["file"], a["line"], 3)
-            info[name] = {"dir": root.relative_to(base).as_posix().replace(".", "(최상위)", 1) if root == base else root.relative_to(base).as_posix(), "api": api, "outbound": hosts, "langs": langs,
-                          "deps": [p.name for p in root.iterdir() if p.name in DEP_FILES], "guards": find_guards(root), "tools": tnotes,
-                          "ports": inventory.code_ports(root), "stores": inventory.stores(root)}
-        dper = {n: dast.run(n, u, info[n]["api"], passive) for n, u in targets.items()}
-        sast = checklist.sast_items(per, info)
-        return {"zip": zpath.name, "files": nfiles, "offline": offline, "services": info, "findings": per,
-                "dast": dper, "sast": sast, "todo": checklist.todo(sast, dper, list(per)), "diag": judge(clauses, laws, per, dper),
+            self.per[name] = fs
+            self.info[name]["tools"] = tnotes
+        self.sast = checklist.sast_items(self.per, self.info)
+        return self.sast
+
+    def dynamic(self, urls: dict[str, str], passive: bool = False) -> dict:
+        self.dper = {n: dast.run(n, u, self.info[n]["api"], passive) for n, u in urls.items()}
+        return self.dper
+
+    def todo(self) -> list[dict]:
+        return checklist.todo(self.sast, self.dper, list(self.per))
+
+    def close(self):
+        if self.tmp:
+            shutil.rmtree(self.tmp, ignore_errors=True)
+
+
+def audit(zpath: Path, offline: bool = False, urls: list[str] | None = None, passive: bool = False) -> dict:
+    j = Job(zpath)
+    try:
+        j.structure()
+        j.static(offline)
+        j.dynamic(map_urls(urls, list(j.svcs)), passive)
+        clauses, laws = load_clauses()
+        return {"zip": Path(zpath).name, "files": j.files, "offline": offline, "services": j.info, "findings": j.per,
+                "dast": j.dper, "sast": j.sast, "todo": j.todo(), "diag": judge(clauses, laws, j.per, j.dper),
                 "when": datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).strftime("%Y-%m-%d %H:%M")}
     finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+        j.close()
 
 
 def render(result: dict) -> str:

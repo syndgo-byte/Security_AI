@@ -1,5 +1,5 @@
 # Security_AI
-마지막 업데이트: 2026-12-21 14:11 (Asia/Seoul)
+마지막 업데이트: 2026-12-21 14:38 (Asia/Seoul)
 AI 모델들로 CVE, 개인정보, 웹 등 취약점 수집 및 MCP 허브 연결 후 다른 서비스 전체 점검 및 딸깍 조치
 
 마지막 업데이트: 2026-12-19 22:00
@@ -118,7 +118,7 @@ Hub 는 연결된 서비스를 직접 진단한다. 이 모듈은 받은 소스 
 | 어디서 | 명령 | 하는 일 |
 |---|---|---|
 | 인터넷 PC | `python scripts/make_bundle.py -o 반입폴더 --pack pack.zip` | 휠 · 업데이트 · `설치방법.txt` · `진단기.pyw` 묶음 (배치 파일은 반입 불가라 안 넣음) (폐쇄망 PC 에 파이썬 3.11+ 필요) |
-| 폐쇄망 PC | `python -m security gui` | 창에서 zip 고르기 → `이름_진단서.html` + 카톡용(스크립트 없음, Edge 있을 때) |
+| 폐쇄망 PC | `python -m security gui` | 폴더 · zip 고르기 → 단계마다 확인('맞음'을 눌러야 다음 단계): 1 구조(계통도 · API · 포트 명세) → 2 메서드 명세 → 3 정적 분석 → 4 동적 분석(선택, 사설망 주소에 GET 만) → 5 엑셀 보고서 (시트: 요약·판정 기준 / 수정할 것 / API · 메서드 · 포트 명세 / 시스템 구조 / 정적 · 동적 세부) |
 | 어디서나 | `python -m security merge-reports --static -o 묶음.html a_진단서.html b_진단서.html` | 진단서 여러 개 → 통합 + 페이지별 한 파일 (카톡용) |
 | 폐쇄망 PC | `python -m security ai-gate open --url http://10.x.x.x:11434 --model 이름 --minutes 60` | 사내 AI 통로 열기. 사설망 IP 만, 시간 지나면 자동으로 닫힘. `close` · `status` |
 | 폐쇄망 PC | `python -m security audit-zip a.zip --offline --ai` | 통로가 열려 있으면 고칠 것마다 AI 의견을 붙임 (항목 이름 · 위치만 보냄, 코드 원문 안 보냄) |
