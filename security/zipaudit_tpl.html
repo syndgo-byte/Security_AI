@@ -73,6 +73,7 @@ body{-webkit-text-size-adjust:100%;text-size-adjust:100%}[hidden]{display:none!i
  button.rx{padding:4px 0;font-weight:600}.kv,.td .kv{grid-template-columns:1fr}.kv>b{margin-top:6px}
  .dg{grid-template-columns:1fr}#map{min-width:980px}#s-map .box{overflow-x:auto;border:1px solid var(--line);background:var(--p)}
 }
+.gh{font-size:15px;margin:20px 0 8px}.gd{border:1px solid var(--line);border-radius:8px;margin:6px 0;padding:9px 12px}.gd.bad{border-left:4px solid var(--bad)}.gd.mid{border-left:4px solid var(--mid)}.gd summary{cursor:pointer;line-height:1.6}.gd[open] summary{margin-bottom:8px}.gt{width:100%}.gt tr.w td{color:var(--bad)}
 </style>
 </head>
 <body>
@@ -85,7 +86,7 @@ body{-webkit-text-size-adjust:100%;text-size-adjust:100%}[hidden]{display:none!i
 <p><span class="b b-bad">위험</span> 바로 고칠 것 · <span class="b b-mid">확인 필요</span> 일부러 그렇게 만든 거면 괜찮지만 한 번 볼 것 · <span class="b b-ok">문제없음</span> 점검한 범위 안에서 문제를 못 찾음 · <span class="b b-na">판단 못 함</span> 코드만으론 알 수 없어 사람이 확인</p>
 <p><b>코드 점검</b> 프로그램 소스를 읽어서 위험한 작성 방식을 찾음 (프로그램을 실행하지 않음) · <b>실제 접속 점검</b> 켜져 있는 서비스에 직접 접속해서 막혀 있는지 봄 (읽기 요청만 보냄)</p>
 <p><b>API(기능 주소)</b> 화면 뒤에서 데이터를 주고받는 주소 · <b>포트</b> 서비스가 접속을 받는 문 번호 · <b>로그인 확인 없음</b> 그 기능 근처 코드에서 로그인 검사를 못 찾음 (앞단에서 한꺼번에 막고 있으면 실제로는 안전할 수 있음)</p></div></div></section>
-<section id="s-map"><div class="wrap"><h2>서비스 구성도 — 접속이 어디로 들어와 어디로 이어지나</h2><p class="rule">왼쪽에서 오른쪽으로 읽습니다. 바깥 사용자 → 접속 문(포트) → 프로그램(서비스) → 기능 주소(API) → 데이터 저장소 · 바깥 연결. 빨간 선은 로그인 확인 없이 데이터를 바꿀 수 있어 보이는 곳입니다.</p><div class="box"><svg id="map" role="img" aria-label="서비스 계통도"></svg></div></div></section>
+<section id="s-map"><div class="wrap"><h2>서비스 구성도 — 접속이 어디로 들어와 어디로 이어지나</h2><p class="rule">왼쪽에서 오른쪽으로 읽습니다. 바깥 사용자 → 접속 문(포트) → 프로그램(서비스) → 기능 주소(API) → 데이터 저장소 · 바깥 연결. 빨간 선은 로그인 확인 없이 데이터를 바꿀 수 있어 보이는 곳입니다.</p><div class="box"><svg id="map" role="img" aria-label="서비스 계통도"></svg></div><div id="grps"></div></div></section>
 <section id="s-todo"><div class="wrap"><h2>고칠 것 — 무엇이 문제이고 어떻게 고치나</h2><p class="rule" id="todo-note"></p><div id="todo"></div></div></section>
 <section id="s-ok"><div class="wrap"><h2>문제없다고 본 이유</h2><p class="rule" id="ok-note"></p>
 <div class="box"><table id="okt"><colgroup><col style="width:24%"><col style="width:8%"><col style="width:12%"><col style="width:14%"><col></colgroup><thead><tr><th>항목</th><th>구분</th><th>서비스</th><th>근거</th><th>이렇게 본 이유</th></tr></thead><tbody></tbody></table></div></div></section>
@@ -167,10 +168,10 @@ const ico={net:'<circle r="7" fill="none" stroke="currentColor"/><path d="M-7 0h
  api:'<path d="M-6-5h12M-6 0h12M-6 5h8" stroke="currentColor"/>',
  db:'<ellipse cy="-5" rx="6" ry="2.5" fill="none" stroke="currentColor"/><path d="M-6-5v10c0 3 12 3 12 0V-5" fill="none" stroke="currentColor"/>',
  out:'<path d="M-5 5L5-5M-1-5h6v6" fill="none" stroke="currentColor"/>'};
-const node=(z,cy,t,sub,col,ic,k,extra='')=>{const[,x,w]=Z[z],id='n'+(ni++);
- nodes+=`<g class="nd" data-k="${k}" ${extra} transform="translate(${x},${cy-NH/2})"><rect width="${w}" height="${NH}" rx="7" fill="#1b1c20" stroke="${col}" stroke-width="1.4"/>
+const node=(z,cy,t,sub,col,ic,k,extra='',href='')=>{const[,x,w]=Z[z],id='n'+(ni++);
+ nodes+=`${href?`<a href="${href}">`:''}<g class="nd" data-k="${k}" ${extra} transform="translate(${x},${cy-NH/2})"><rect width="${w}" height="${NH}" rx="7" fill="#1b1c20" stroke="${col}" stroke-width="1.4"/>
  <g transform="translate(16,${NH/2})" color="${col}">${ico[ic]}</g><text x="32" y="${sub?15:22}" fill="#d9dbe0" font-size="12.5" font-weight="600">${e(cut(t,Math.floor(w/8.2)))}</text>
- ${sub?`<text x="32" y="29" fill="#7d828d" font-size="11">${e(cut(sub,Math.floor(w/6.6)))}</text>`:''}<title>${e(t)}${sub?' — '+e(sub):''}</title></g>`;return{x,w,cy}};
+ ${sub?`<text x="32" y="29" fill="#7d828d" font-size="11">${e(cut(sub,Math.floor(w/6.6)))}</text>`:''}<title>${e(t)}${sub?' — '+e(sub):''}</title></g>${href?'</a>':''}`;return{x,w,cy}};
 const link=(a,b,col,k,dash)=>{const x1=a.x+a.w,x2=b.x,mx=(x1+x2)/2;
  edges+=`<path class="e" data-k="${k}" d="M${x1} ${a.cy} C${mx} ${a.cy},${mx} ${b.cy},${x2} ${b.cy}" fill="none" stroke="${col}" stroke-width="1.6" stroke-opacity=".75"${dash?' stroke-dasharray="4 4"':''}/>`};
 /* 서비스 → 오른쪽 구역 선은 API 상자를 가로지르지 않게 띠 위 빈 줄로 돌아간다 */
@@ -188,8 +189,8 @@ bands.forEach(({s,info,gs,gv,ps,right,top,rows},bi)=>{const mid=top+rows*RH/2-RH
  if(bi)frames+=`<path d="M8 ${top-9}H${Wd-8}" stroke="#202227"/>`;
  if(!ps.length){const p=node(1,mid,'접속 문 모름','코드에 포트 번호가 안 보임',C.ln,'port',k);link(ext,p,C.ln,k+' ext',1);link(p,sv,C.ln,k,1)}
  ps.forEach((p,i)=>{const n=node(1,row(i),':'+p.port,p.all?'바깥에서도 접속 가능 (0.0.0.0)':p.file,p.all?C.mid:C.ln,'port',k);link(ext,n,p.all?C.mid:C.ln,k+' ext');link(n,sv,C.ln,k)});
- gv.forEach((o,i)=>{const c=gstat(s,o.g)||C[risk(o)],n=node(3,row(i),o.g,`기능 ${o.n}개 · 그중 로그인 확인 못 찾음 ${o.u}`,c,'api',k,`data-s="${e(s)}" data-g="${e(o.g)}" style="cursor:pointer"`);link(sv,n,c,k)});
- if(gs.length>9){const r=gs.slice(9),n=node(3,row(gv.length),`그 외 ${r.length}묶음`,`기능 ${r.reduce((a,b)=>a+b.n,0)}개`,C.ln,'api',k);link(sv,n,C.ln,k,1)}
+ gv.forEach((o,i)=>{const c=gstat(s,o.g)||C[risk(o)],n=node(3,row(i),o.g,`기능 ${o.n}개 · 그중 로그인 확인 못 찾음 ${o.u}`,c,'api',k,'style="cursor:pointer"',`#gl-${bi}-${i}`);link(sv,n,c,k)});
+ if(gs.length>9){const r=gs.slice(9),n=node(3,row(gv.length),`그 외 ${r.length}묶음`,`기능 ${r.reduce((a,b)=>a+b.n,0)}개 · 누르면 목록`,C.ln,'api',k,'style="cursor:pointer"',`#gl-${bi}-9`);link(sv,n,C.ln,k,1)}
  right.forEach((d,i)=>{const n=node(4,row(i),d.t,d.sub,d.c,d.ic,k);bus(sv,n,top-4,d.c,k,d.ic==='out')})});
 const lg=[[C.bad,'로그인 없이 데이터 변경 가능해 보임'],[C.mid,'일부만 로그인 확인 · 바깥에 열림'],[C.ok,'로그인 확인 있음 · 우리끼리 연결'],[C.st,'데이터 저장소(DB)'],[C.out,'바깥 연결 (점선)']];
 let lx=16;const leg=lg.map(([c,t])=>{const s=`<rect x="${lx}" y="${H-24}" width="14" height="4" rx="2" fill="${c}"/><text x="${lx+20}" y="${H-19}" fill="#7d828d" font-size="12">${t}</text>`;lx+=t.length*11+44;return s}).join('');
@@ -197,7 +198,11 @@ map.innerHTML=frames+`<g>${edges}</g><g>${nodes}</g>`+leg+(HD?`<text x="${Wd-16}
 map.onmouseover=ev=>{const g=ev.target.closest('.nd');map.classList.toggle('f',!!g);if(!g)return;const k=g.dataset.k.split(' ')[0];
  map.querySelectorAll('.e').forEach(p=>p.classList.toggle('hl',p.dataset.k.split(' ').includes(k)||(k==='ext'&&p.dataset.k.includes('ext'))))};
 map.onmouseleave=()=>map.classList.remove('f');
-map.onclick=ev=>{const g=ev.target.closest('.nd[data-g]');if(!g)return;fs=g.dataset.s;q=g.dataset.g.toLowerCase();drawApi();document.getElementById('s-api').scrollIntoView({behavior:'smooth'})};
+/* 묶음별 기능 목록: 스크립트 없이도(카톡) 펼쳐지게 details 로 그린다. 구성도 상자를 누르면 #gl-* 로 이동하며 열린다 */
+const MW={GET:'조회',POST:'등록',PUT:'수정',PATCH:'수정',DELETE:'삭제'};
+document.getElementById('grps').innerHTML=bands.map(({s,gs},bi)=>`<h3 class="gh">${e(s)} — 기능 주소 묶음 ${gs.length}개 · 묶음을 누르면 안에 든 기능이 펼쳐집니다</h3>`+gs.map((o,i)=>{const L=R.services[s].api.filter(a=>seg(a.path)===o.g);
+ return `<details class="gd ${risk(o)}"><summary><b>${e(o.g)}</b> 기능 ${o.n}개 · 로그인 확인 못 찾음 ${o.u} · 그중 데이터를 바꾸는 기능 ${o.uw}</summary><table class="gt" id="gl-${bi}-${i}"><thead><tr><th>하는 일</th><th>주소</th><th>로그인 확인</th><th>코드 위치</th></tr></thead><tbody>${L.map(a=>{const w=WR.test(a.method)&&a.auth!=='인증 흔적';
+ return `<tr${w?' class="w"':''}><td>${e(a.method)} (${MW[a.method]||'기타'})</td><td><code>${e(a.path)}</code></td><td>${a.auth==='인증 흔적'?'있음':'못 찾음'}</td><td>${e(a.file)}:${a.line}</td></tr>`}).join('')}</tbody></table></details>`}).join('')).join('');
 
 /* API 표 */
 let fs='전체',q='';
