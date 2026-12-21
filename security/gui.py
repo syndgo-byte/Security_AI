@@ -1,6 +1,7 @@
 """소스코드 진단기 창 (폐쇄망 PC 용, 서버 안 띄움). 단계마다 결과를 보고 '맞음'을 눌러야 다음 단계가 열린다.
 
 1 구조 확인(계통도 · API 명세 · 포트 명세) → 2 메서드 명세 → 3 정적 분석 → 4 동적 분석(선택) → 5 엑셀 보고서
+사고 추적 탭은 따로: 프록시 기록 + API 번호표 → 어느 API · 어느 계정 · 어느 IP.
 코드는 읽기만 한다 (설치 · 실행 · import 안 함).
 """
 from __future__ import annotations
@@ -11,7 +12,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import apireg, offline, proxyconf, report_xlsx as rx, zipaudit
+from . import apireg, offline, proxyconf, report_xlsx as rx, trace, zipaudit
 from .ai import gate
 
 BG, PANEL, LINE, INK, MUTED, ACC, RED, AMB = "#141517", "#1b1c20", "#2c2e34", "#d9dbe0", "#7d828d", "#7aa2c7", "#e07a72", "#d9b45a"
@@ -135,6 +136,9 @@ class App:
             f = ttk.Frame(self.nb, padding=10)
             self.nb.add(f, text=s, state="disabled")
             self.tabs.append(f)
+        self.trace_tab = ttk.Frame(self.nb, padding=10)  # 진단과 상관없이 언제나 열림
+        self.nb.add(self.trace_tab, text="사고 추적")
+        self.show_trace()
         self.msg = ttk.Label(w, text="", style="Muted.TLabel", padding=(14, 0, 14, 10))
         self.msg.pack(fill="x")
         w.protocol("WM_DELETE_WINDOW", self.quit)
@@ -374,6 +378,31 @@ class App:
             self.say(f"프록시 설정 {len(fs)}개 저장: {d} (적용은 담당자가. 서비스_IP · 인증서는 채워 넣을 것)")
         ttk.Label(f, text="\nAPI 번호를 접속 기록에 남기고 묶음별 내부 포트로 나누는 nginx 설정 (앞단용 · 서비스 PC용)", style="Muted.TLabel").pack(anchor="w")
         ttk.Button(f, text="프록시 설정 내보내기", command=proxy).pack(anchor="w", pady=(4, 0))
+
+    # ── 사고 추적 ───────────────────────────────────
+    def show_trace(self):
+        f = self.trace_tab
+        top = ttk.Frame(f)
+        top.pack(fill="x")
+        ttk.Label(top, text="프록시 기록(api_trace) 을 넣으면 API 번호 · 계정 번호 · IP 별로 묶어 보여줍니다", style="Head.TLabel").pack(side="left")
+        body = ttk.Frame(f)
+        body.pack(fill="both", expand=True, pady=(8, 0))
+
+        def show(rows):
+            for c in body.winfo_children():
+                c.destroy()
+            n = sum(r[0] == "위험" for r in rows)
+            ttk.Label(body, style="Muted.TLabel", text=f"묶음 {len(rows)}줄 · 위험 {n} · 확인 필요 {sum(r[0] == '확인 필요' for r in rows)}"
+                      "   (위험: 로그인 필요 API 가 계정 없이 성공 / 관리자·내부용에 바깥 IP)").pack(anchor="w")
+            table(body, trace.COLS, [80, 340, 80, 80, 170, 70, 110, 50, 50, 100, 110, 120, 160, 160], rows, mark=0)
+            self.say(f"사고 추적: {len(rows)}줄")
+
+        def pick():
+            p = filedialog.askopenfilename(title="프록시 기록 파일", filetypes=[("기록", "*.log *.json *.txt"), ("모두", "*.*")])
+            if p:
+                self.say("기록을 읽는 중…")
+                self.bg(lambda: trace.summarize(trace.read(Path(p)), apireg.load()), show)
+        ttk.Button(top, text="기록 파일 열기", style="Go.TButton", command=pick).pack(side="right")
 
     def quit(self):
         if self.job:

@@ -49,7 +49,7 @@ def assign(info: dict, path: Path = REG) -> dict:
             g = reg["groups"][gk]
             k = f"{svc}|{a['method']}|{a['path']}"
             e = reg["apis"].setdefault(k, {"id": f"API-{len(reg['apis']) + 1:03d}", "svc": svc, "method": a["method"], "path": a["path"], "since": today})
-            e.update(gid=g["gid"], file=a["file"], line=a["line"], gone=False)
+            e.update(gid=g["gid"], file=a["file"], line=a["line"], auth=a.get("auth"), gone=False)
             a["id"], a["gid"], a["iport"], a["kind"] = e["id"], g["gid"], g["port"], g["kind"]
             seen.add(k)
     for k, e in reg["apis"].items():
