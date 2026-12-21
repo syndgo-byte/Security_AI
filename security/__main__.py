@@ -95,6 +95,8 @@ def main(argv=None) -> int:
         from . import inventory
         t = load_targets()
         inv = inventory.collect({args.service: t[args.service]} if args.service else t)
+        from . import apireg
+        apireg.assign(inv["services"])  # 바뀌지 않는 API 번호 (data/api_registry.json)
         if args.out:
             open(args.out, "w", encoding="utf-8").write(inventory.render(inv))
         else:

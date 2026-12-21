@@ -11,7 +11,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import offline, report_xlsx as rx, zipaudit
+from . import apireg, offline, report_xlsx as rx, zipaudit
 from .ai import gate
 
 BG, PANEL, LINE, INK, MUTED, ACC, RED, AMB = "#141517", "#1b1c20", "#2c2e34", "#d9dbe0", "#7d828d", "#7aa2c7", "#e07a72", "#d9b45a"
@@ -89,7 +89,8 @@ def draw_map(cv: tk.Canvas, info: dict):
         top = y
         for g, xs in items:
             bad = any((name, a["path"]) in cand for a in xs)
-            box(X[1], y, W[1], f"{g}  ({len(xs)})" + ("  · 후보" if bad else ""), RED if bad else LINE)
+            gid = f"{xs[0]['gid']} :{xs[0]['iport']}  " if xs and xs[0].get("gid") and g != "그 외" else ""
+            box(X[1], y, W[1], f"{gid}{g}  ({len(xs)})" + ("  · 후보" if bad else ""), RED if bad else LINE)
             uy.append(y)
             y += H + GAP
         mid = (top + y - GAP - H) / 2
@@ -197,6 +198,7 @@ class App:
         def work():
             j = zipaudit.Job(Path(src))
             j.structure()
+            apireg.assign(j.info)  # 바뀌지 않는 API 번호 · 묶음별 내부 포트
             return j
         self.bg(work, self.show_structure)
 
@@ -217,7 +219,8 @@ class App:
         cv.bind("<MouseWheel>", lambda e: cv.yview_scroll(-e.delta // 120, "units"))
         draw_map(cv, info)
         for name, cols, wd, rows, mk in [
-            ("API 명세", ["서비스", "메서드", "하는 일", "주소", "로그인 확인", "공개 범위(추정)", "포트", "코드 위치", "공격 대상"], [100, 70, 70, 330, 90, 110, 110, 260, 80], rx.api_rows(info), 8),
+            ("API 명세", ["API 번호", "서비스", "메서드", "하는 일", "주소", "로그인 확인", "공개 범위(추정)", "포트", "코드 위치", "공격 대상", "묶음 · 내부 포트"],
+             [80, 80, 60, 60, 250, 90, 100, 70, 200, 70, 130], [rx.numbered(r) for r in rx.api_rows(info)], 9),
             ("포트 명세", ["서비스", "포트", "모든 주소에서 접속", "코드 위치", "코드 원문"], [100, 70, 150, 280, 560], rx.port_rows(info), None),
             ("시스템 구조", ["서비스", "폴더", "언어", "기능 묶음", "포트", "저장소", "밖으로"], [100, 140, 200, 360, 100, 140, 200], rx.struct_rows(info), None)]:
             t = ttk.Frame(sub)
@@ -232,14 +235,14 @@ class App:
         info, f = self.job.info, self.clear(1)
         ttk.Label(f, text="메서드별 기능 명세 (GET 조회 · POST 등록 · PUT/PATCH 수정 · DELETE 삭제)", style="Head.TLabel").pack(anchor="w")
         ttk.Label(f, text="▸ 를 누르면 그 메서드의 기능이 펼쳐집니다. 노란 줄 = 로그인 확인 못 찾은 기능이 있음, 빨간 줄 = 공격 대상 후보.", style="Muted.TLabel").pack(anchor="w", pady=(2, 8))
-        t = table(f, ["하는 일", "주소", "로그인 확인", "공개 범위(추정)", "코드 위치", "공격 대상"], [70, 340, 100, 120, 260, 90], [], tree=True)
+        t = table(f, ["API 번호", "하는 일", "주소", "로그인 확인", "공개 범위(추정)", "코드 위치", "공격 대상"], [80, 70, 320, 100, 120, 240, 80], [], tree=True)
         rows = rx.api_rows(info)
         for svc, m, do, n, noauth, adm in rx.method_rows(info):
-            p = t.insert("", "end", text=f"{svc} · {m}", values=[do, f"{n}개 (로그인 확인 못 찾음 {noauth} · 관리자/내부용 {adm})", "", "", "", ""],
+            p = t.insert("", "end", text=f"{svc} · {m}", values=["", do, f"{n}개 (로그인 확인 못 찾음 {noauth} · 관리자/내부용 {adm})", "", "", "", ""],
                          tags=("mid",) if noauth else ())
             for r in rows:
                 if r[0] == svc and r[1] == m:
-                    t.insert(p, "end", values=[r[2], r[3], r[4], r[5], r[7], r[8]], tags=_tag(r, 8))
+                    t.insert(p, "end", values=[r[9], r[2], r[3], r[4], r[5], r[7], r[8]], tags=_tag(r, 8))
         self.confirm(1, "메서드 명세가 맞습니까?", self.show_static)
         self.open_tab(1)
 

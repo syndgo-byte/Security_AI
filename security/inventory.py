@@ -82,7 +82,7 @@ def render(inv: dict) -> str:
             f'<li><b>{p["port"]}</b> <span class="{"on" if p["live"] else "off"}">{"열림 " + _e(", ".join(p["live"])) if p["live"] else "닫힘"}</span>'
             f'{" <span class=w>모든 주소 바인딩</span>" if p["all"] or any(a in ("0.0.0.0", "[::]", "*") for a in p["live"] or []) else ""}'
             f'<small>{_e(p["file"])}:{p["line"]}</small></li>' for p in s["ports"]) or "<li>코드에 적힌 포트 없음</li>"
-        apis = "".join(f'<li><code>{_e(a["method"])}</code> {_e(a["path"])} '
+        apis = "".join(f'<li>{"<b>" + _e(a["id"]) + "</b> " if a.get("id") else ""}<code>{_e(a["method"])}</code> {_e(a["path"])} '
                        f'<span class="{"on" if a.get("auth") else "w"}">{"인증" if a.get("auth") else "인증 흔적 없음"}</span>'
                        f'<small>{_e(a["file"])}:{a["line"]}</small></li>' for a in s["api"]) or "<li>찾은 API 없음</li>"
         outs = "".join(f"<li>{_e(h)}</li>" for h in s["outbound"]) or "<li>없음</li>"
