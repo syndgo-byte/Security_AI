@@ -102,3 +102,22 @@ ul{{margin:0;padding-left:1.1em}}li{{margin:4px 0;overflow-wrap:anywhere}}small{
 summary{{cursor:pointer;padding:6px 0;color:var(--ink)}}</style></head><body>
 <h1>자산 목록 — API · 포트</h1><p class=k>포트: 코드에 적힌 것 × 이 PC 에서 실제 열린 것. '닫힘' = 코드에만 있음.</p>
 {''.join(rows)}<section><h2>출처 모름 (열려 있지만 어느 코드에도 없음)</h2><ul>{unk or "<li>없음</li>"}</ul></section></body></html>"""
+
+
+STORE_RX = [("SQLite", re.compile(r"\bsqlite3\b|aiosqlite|sqlite:///")), ("PostgreSQL", re.compile(r"psycopg|asyncpg|postgres(?:ql)?://")),
+            ("MySQL", re.compile(r"pymysql|mysqlclient|mysql(?:\+\w+)?://|mysql2")), ("Redis", re.compile(r"\bredis\b", re.I)),
+            ("MongoDB", re.compile(r"pymongo|mongodb(?:\+srv)?://|mongoose")), ("Oracle", re.compile(r"cx_Oracle|oracledb"))]
+
+
+def stores(root: Path) -> list[dict]:
+    """코드가 쓰는 DB · 캐시 종류 (처음 나온 위치 하나씩)."""
+    out: dict[str, dict] = {}
+    for path, rel in iter_files(root, (".py", ".js", ".ts", ".mjs", ".toml", ".yml", ".yaml", ".example")):
+        try:
+            txt = path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        for kind, rx in STORE_RX:
+            if kind not in out and (m := rx.search(txt)):
+                out[kind] = {"kind": kind, "file": rel, "line": txt.count("\n", 0, m.start()) + 1}
+    return list(out.values())

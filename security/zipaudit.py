@@ -18,7 +18,7 @@ import zipfile
 from collections import Counter
 from pathlib import Path, PurePosixPath
 
-from . import checklist, dast, engine, ossscan
+from . import inventory, checklist, dast, engine, ossscan
 from .walk import iter_files
 
 MAX_TOTAL = 500 * 1024 * 1024  # 압축 해제 총량 (압축 폭탄 방지)
@@ -257,7 +257,8 @@ def audit(zpath: Path, offline: bool = False, urls: list[str] | None = None, pas
             for a in api:
                 a["code"] = snippet(root, a["file"], a["line"], 3)
             info[name] = {"dir": root.relative_to(base).as_posix().replace(".", "(최상위)", 1) if root == base else root.relative_to(base).as_posix(), "api": api, "outbound": hosts, "langs": langs,
-                          "deps": [p.name for p in root.iterdir() if p.name in DEP_FILES], "guards": find_guards(root), "tools": tnotes}
+                          "deps": [p.name for p in root.iterdir() if p.name in DEP_FILES], "guards": find_guards(root), "tools": tnotes,
+                          "ports": inventory.code_ports(root), "stores": inventory.stores(root)}
         dper = {n: dast.run(n, u, info[n]["api"], passive) for n, u in targets.items()}
         sast = checklist.sast_items(per, info)
         return {"zip": zpath.name, "files": nfiles, "offline": offline, "services": info, "findings": per,

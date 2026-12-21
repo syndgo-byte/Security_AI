@@ -57,6 +57,9 @@ h3.sub{font-size:13px;color:var(--sl);margin:14px 0 8px;font-weight:600}
 .top button{min-height:40px;min-width:44px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:none;color:var(--sl);font:inherit;font-size:14px;cursor:pointer}
 .top button[aria-pressed=true]{color:var(--ink);border-color:var(--acc);background:#7aa2c71a}.top .fs{margin-left:auto;display:flex;gap:6px}
 body{-webkit-text-size-adjust:100%;text-size-adjust:100%}[hidden]{display:none!important}
+#map .e{transition:opacity .15s}#map.f .e{opacity:.12}#map.f .e.hl{opacity:1;stroke-width:2.4}#map .nd:hover rect{fill:#22242a}
+.wrap{max-width:1480px}.kpi{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+@media(min-width:1100px){#todo{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}#todo .td{margin:0}}
 /* 폰: 표를 카드로 쌓고 글자를 키움 — 칸이 잘리지 않고, 확대해도 가로로 밀리지 않게 */
 @media(max-width:700px){
  body{font-size:16px}.wrap{padding:0 12px}h1{font-size:22px}h2{font-size:18px}
@@ -67,7 +70,7 @@ body{-webkit-text-size-adjust:100%;text-size-adjust:100%}[hidden]{display:none!i
  tr.ar td{border-radius:8px;margin:14px 0 6px}tr.dt>td{border-radius:10px;margin:-4px 0 10px}
  td{border:0;padding:8px 12px}td[data-l]::before{content:attr(data-l);display:block;font-size:13px;color:var(--sl);margin-bottom:2px}
  button.rx{padding:4px 0;font-weight:600}.kv,.td .kv{grid-template-columns:1fr}.kv>b{margin-top:6px}
- .dg{grid-template-columns:1fr}#map{min-width:720px}#s-map .box{overflow-x:auto;border:1px solid var(--line);background:var(--p)}
+ .dg{grid-template-columns:1fr}#map{min-width:980px}#s-map .box{overflow-x:auto;border:1px solid var(--line);background:var(--p)}
 }
 </style>
 </head>
@@ -75,12 +78,12 @@ body{-webkit-text-size-adjust:100%;text-size-adjust:100%}[hidden]{display:none!i
 <div class="top"><div class="wrap"><span id="tabs" role="group" aria-label="서비스 진단서"></span><span class="fs" role="group" aria-label="글자 크기"><button type="button" id="fm" aria-label="글자 작게">가−</button><button type="button" id="fp" aria-label="글자 크게">가+</button></span></div></div>
 <div id="rep">
 <header><div class="wrap"><h1>소스 코드 보안 진단서</h1><div class="meta" id="meta"></div>
-<nav class="toc"><a href="#s-todo">조치 목록</a><a href="#s-ok">양호 판정 근거</a><a href="#s-map">계통도</a><a href="#s-api">API 목록</a><a href="#s-sast">1. 정적 진단 (SAST)</a><a href="#s-dast">2. 동적 진단 (DAST)</a><a href="#s-law">3. 종합 (법령 · 기준)</a></nav></div></header>
+<nav class="toc"><a href="#s-map">계통도</a><a href="#s-todo">조치 목록</a><a href="#s-ok">양호 판정 근거</a><a href="#s-api">API 목록</a><a href="#s-sast">1. 정적 진단 (SAST)</a><a href="#s-dast">2. 동적 진단 (DAST)</a><a href="#s-law">3. 종합 (법령 · 기준)</a></nav></div></header>
 <section><div class="wrap"><div class="kpi" id="kpi"></div></div></section>
+<section id="s-map"><div class="wrap"><h2>서비스 계통도 — 요청이 어디로 들어와 어디로 가나</h2><p class="rule">노드에 마우스를 올리면 연결선만 보이고, API 묶음을 누르면 아래 API 목록이 그 묶음으로 걸러집니다.</p><div class="box"><svg id="map" role="img" aria-label="서비스 계통도"></svg></div></div></section>
 <section id="s-todo"><div class="wrap"><h2>조치 목록 — 무엇이 취약하고 어떻게 고치나</h2><p class="rule" id="todo-note"></p><div id="todo"></div></div></section>
 <section id="s-ok"><div class="wrap"><h2>양호 판정 근거 — 왜 양호로 봤나</h2><p class="rule" id="ok-note"></p>
 <div class="box"><table id="okt"><colgroup><col style="width:24%"><col style="width:8%"><col style="width:12%"><col style="width:14%"><col></colgroup><thead><tr><th>항목</th><th>구분</th><th>서비스</th><th>근거</th><th>판정 이유</th></tr></thead><tbody></tbody></table></div></div></section>
-<section id="s-map"><div class="wrap"><h2>서비스 계통도</h2><div class="box"><svg id="map" role="img" aria-label="서비스 계통도"></svg></div></div></section>
 <section id="s-api"><div class="wrap"><h2>API 목록</h2><div class="ctl" id="sf"></div>
 <div class="box"><table id="api"><colgroup></colgroup><thead></thead><tbody></tbody></table></div></div></section>
 <section id="s-sast"><div class="wrap"><h2>1. 정적 진단 (SAST) — 소스 코드를 읽어서 점검</h2>
@@ -140,29 +143,56 @@ ${o.reqs.length?`<h3 class="sub">보낸 요청 → 받은 응답 (일부)</h3><t
 ${o.basis==='absent'?'<div class="muted">보호 코드를 찾지 못했다는 것은 안전 증명이 아님 — 해당 기능이 있는지 담당자가 확인</div>':''}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">양호 판정 없음</td></tr>';
 addEventListener('claude:export',ev=>ev.detail.setRows('#okt',OK.map(o=>({항목:o.name,구분:o.src,서비스:o.svc,근거:BS[o.basis],'판정 이유':o.why,'보호 코드':o.guards.map(g=>g.file+':'+g.line).join(', ')}))));
 
-/* 계통도: 맨 위 압축 파일 → 서비스 상자 → 아래로 API 묶음(첫 경로 단위), 노란 가지는 외부 호출 */
-const map=document.getElementById('map'),CW=280,GAP=30,TOPY=120;
-const groups=s=>{const m=new Map();R.services[s].api.forEach(a=>{const g=seg(a.path);m.set(g,(m.get(g)||0)+1)});return[...m].sort((a,b)=>b[1]-a[1])};
-let H=TOPY+120;
-const cols=SV.map((s,i)=>{const g=groups(s),gs=g.slice(0,8),o=R.services[s].outbound.slice(0,5),x=20+i*(CW+GAP);
- const h=TOPY+110+(gs.length+(g.length>8?1:0)+o.length)*40;H=Math.max(H,h);return{s,x,g,gs,o}});
-if(HD)H+=24;const Wd=Math.max(900,20+SV.length*(CW+GAP));map.setAttribute('viewBox',`0 0 ${Wd} ${H}`);map.style.minWidth=Math.min(Wd,1400)+'px';
-const mx=Math.max(1,...cols.flatMap(c=>c.gs.map(g=>g[1])));
-let svg=`<rect x="${Wd/2-140}" y="16" width="280" height="44" rx="8" fill="#22242a" stroke="#2c2e34"/><text x="${Wd/2}" y="43" text-anchor="middle" fill="#d9dbe0" font-size="14" font-weight="600">${e(R.zip)}</text>`;
-cols.forEach(({s,x,g,gs,o})=>{const cx=x+CW/2,info=R.services[s],c=COL[s];
- svg+=`<path d="M${Wd/2} 60 C${Wd/2} 90,${cx} 80,${cx} ${TOPY}" fill="none" stroke="#3a3d45" stroke-width="1.5"/>`;
- svg+=`<rect x="${x}" y="${TOPY}" width="${CW}" height="74" rx="9" fill="#1b1c20" stroke="${c}" stroke-width="1.5"/>
- <text x="${x+14}" y="${TOPY+24}" fill="#d9dbe0" font-size="15" font-weight="700">${e(s)}</text>
- <text x="${x+14}" y="${TOPY+44}" fill="#7d828d" font-size="12">${e(info.dir)} · ${e(Object.keys(info.langs).slice(0,3).join(', ')||'언어 미확인')}</text>
- <text x="${x+14}" y="${TOPY+62}" fill="#7d828d" font-size="12">API ${info.api.length} · ${e(info.deps.join(', ')||'의존성 파일 없음')}${DS[s]?' · 실제 '+e(DS[s].error?'연결 실패':DS[s].url.replace(/^https?:\/\//,'').replace(/\/$/,'')):''}</text>`;
- let y=TOPY+96;const leaf=(t,n,col,w,st)=>{svg+=`<path d="M${x+18} ${y-22} V${y+14} H${x+34}" fill="none" stroke="${col}" stroke-opacity=".6"/>
-  <rect x="${x+34}" y="${y}" width="${CW-34}" height="30" rx="6" fill="#202227" stroke="${st||'#2c2e34'}" stroke-width="${st?1.5:1}"/>
-  <text x="${x+44}" y="${y+19}" fill="#d9dbe0" font-size="12.5">${e(t.length>22?t.slice(0,21)+'…':t)}</text>
-  ${n!=null?`<rect x="${x+CW-74}" y="${y+12}" width="${40*w}" height="5" rx="2" fill="${col}" fill-opacity=".7"/><text x="${x+CW-10}" y="${y+19}" text-anchor="end" fill="#7d828d" font-size="12">${n}</text>`:''}`;y+=40};
- gs.forEach(([k,n])=>leaf(k,n,c,n/mx,gstat(s,k)));if(g.length>8)leaf(`그 외 ${g.length-8}묶음`,g.slice(8).reduce((a,b)=>a+b[1],0),c,0);
- o.forEach(h=>leaf('↗ '+h,null,'#c9b458',0))});
-if(HD)svg+=`<text x="20" y="${H-14}" font-size="12" fill="#7d828d">실제 응답 테두리: <tspan fill="#6fbf8e">차단</tspan> · <tspan fill="#d6a95a">일부 열림</tspan> · <tspan fill="#d06a6a">인증 흔적인데 열림</tspan></text>`;
-map.innerHTML=svg;
+/* 계통도: Hub 계통도처럼 구역(외부 → 진입 포트 → 서비스 → API 묶음 → 저장소 · 외부 연동)을 선으로 잇는다.
+   선 · 테두리 색 = 위험: 빨강 인증 없는 쓰기 · 주황 인증 흔적 일부 · 파랑 인증 흔적. 노드에 올리면 연결선만 강조, API 묶음을 누르면 아래 API 표가 걸러진다. */
+const map=document.getElementById('map'),RH=46,NH=36,ZT=58;
+const Z=[['외부',16,150],['진입 포트',206,170],['서비스',416,230],['API 묶음',686,300],['저장소 · 외부 연동',1026,270]],Wd=1312;
+const C={ok:'#7aa2c7',mid:'#d6a95a',bad:'#d06a6a',ln:'#3a3d45',out:'#c9b458',st:'#a08ac9'};
+const cut=(s,n)=>{s=String(s??'');return s.length>n?s.slice(0,n-1)+'…':s};
+const WR=/POST|PUT|PATCH|DELETE/;
+const grp=s=>{const m=new Map();R.services[s].api.forEach(a=>{const g=seg(a.path),o=m.get(g)||{g,n:0,w:0,u:0,uw:0};o.n++;
+ if(WR.test(a.method))o.w++;if(a.auth!=='인증 흔적'){o.u++;if(WR.test(a.method))o.uw++}m.set(g,o)});return[...m.values()].sort((a,b)=>b.uw-a.uw||b.n-a.n)};
+const risk=o=>o.uw?'bad':o.u?'mid':'ok';
+const PORT2SVC={};SV.forEach(s=>(R.services[s].ports||[]).forEach(p=>PORT2SVC[p.port]=s));
+const peer=(s,h)=>{const m=/(?:localhost|127\.0\.0\.1|0\.0\.0\.0)[:](\d+)/.exec(h);const t=m&&PORT2SVC[m[1]];return t&&t!==s?t:SV.find(x=>x!==s&&h.toLowerCase().includes(x.toLowerCase()))};
+let y=ZT+10,nodes='',edges='',ni=0;const SVY={};
+const ico={net:'<circle r="7" fill="none" stroke="currentColor"/><path d="M-7 0h14M0-7c4 4 4 10 0 14M0-7c-4 4-4 10 0 14" fill="none" stroke="currentColor"/>',
+ port:'<rect x="-6" y="-5" width="12" height="10" rx="2" fill="none" stroke="currentColor"/><path d="M-3 5v3M3 5v3" stroke="currentColor"/>',
+ svc:'<rect x="-7" y="-7" width="14" height="5" rx="1" fill="none" stroke="currentColor"/><rect x="-7" y="1" width="14" height="5" rx="1" fill="none" stroke="currentColor"/>',
+ api:'<path d="M-6-5h12M-6 0h12M-6 5h8" stroke="currentColor"/>',
+ db:'<ellipse cy="-5" rx="6" ry="2.5" fill="none" stroke="currentColor"/><path d="M-6-5v10c0 3 12 3 12 0V-5" fill="none" stroke="currentColor"/>',
+ out:'<path d="M-5 5L5-5M-1-5h6v6" fill="none" stroke="currentColor"/>'};
+const node=(z,cy,t,sub,col,ic,k,extra='')=>{const[,x,w]=Z[z],id='n'+(ni++);
+ nodes+=`<g class="nd" data-k="${k}" ${extra} transform="translate(${x},${cy-NH/2})"><rect width="${w}" height="${NH}" rx="7" fill="#1b1c20" stroke="${col}" stroke-width="1.4"/>
+ <g transform="translate(16,${NH/2})" color="${col}">${ico[ic]}</g><text x="32" y="${sub?15:22}" fill="#d9dbe0" font-size="12.5" font-weight="600">${e(cut(t,Math.floor(w/8.2)))}</text>
+ ${sub?`<text x="32" y="29" fill="#7d828d" font-size="11">${e(cut(sub,Math.floor(w/6.6)))}</text>`:''}<title>${e(t)}${sub?' — '+e(sub):''}</title></g>`;return{x,w,cy}};
+const link=(a,b,col,k,dash)=>{const x1=a.x+a.w,x2=b.x,mx=(x1+x2)/2;
+ edges+=`<path class="e" data-k="${k}" d="M${x1} ${a.cy} C${mx} ${a.cy},${mx} ${b.cy},${x2} ${b.cy}" fill="none" stroke="${col}" stroke-width="1.6" stroke-opacity=".75"${dash?' stroke-dasharray="4 4"':''}/>`};
+/* 서비스 → 오른쪽 구역 선은 API 상자를 가로지르지 않게 띠 위 빈 줄로 돌아간다 */
+const bus=(a,b,ty,col,k,dash)=>{const x1=a.x+a.w,xa=x1+20,xb=b.x-18,r=6,dn=b.cy>ty;
+ edges+=`<path class="e" data-k="${k}" d="M${x1} ${a.cy}H${xa-r}Q${xa} ${a.cy} ${xa} ${a.cy-r}V${ty+r}Q${xa} ${ty} ${xa+r} ${ty}H${xb-r}Q${xb} ${ty} ${xb} ${ty+r}V${b.cy-r}Q${xb} ${b.cy} ${xb+r} ${b.cy}H${b.x}" fill="none" stroke="${col}" stroke-width="1.6" stroke-opacity=".75"${dash?' stroke-dasharray="4 4"':''}/>`};
+const bands=SV.map(s=>{const info=R.services[s],gs=grp(s),ps=[...new Map((info.ports||[]).map(p=>[p.port,p])).values()].slice(0,4);
+ const right=[...(info.stores||[]).map(d=>({t:d.kind,sub:`${d.file}:${d.line}`,c:C.st,ic:'db'})),
+  ...info.outbound.slice(0,6).map(h=>{const p=peer(s,h);return p?{t:'→ '+p,sub:'내부 호출 · '+h,c:C.ok,ic:'svc'}:{t:h,sub:'외부로 나가는 주소',c:C.out,ic:'out'}})];
+ const gv=gs.slice(0,9);const rows=Math.max(1,ps.length,gv.length+(gs.length>9?1:0),right.length);const top=y;y+=rows*RH+18;return{s,info,gs,gv,ps,right,top,rows}});
+const H=y+44;map.setAttribute('viewBox',`0 0 ${Wd} ${H}`);
+let frames=Z.map(([t,x,w])=>`<rect x="${x-8}" y="12" width="${w+16}" height="${H-48}" rx="10" fill="none" stroke="#2c2e34" stroke-dasharray="5 5"/><text x="${x}" y="34" fill="#7d828d" font-size="12" font-weight="600">${t}</text>`).join('');
+const ext=node(0,(ZT+H-44)/2,'사용자 · 인터넷','요청이 들어오는 곳',C.ln,'net','ext');
+bands.forEach(({s,info,gs,gv,ps,right,top,rows},bi)=>{const mid=top+rows*RH/2-RH/2+NH/2+5,k='s'+bi,row=i=>top+i*RH+NH/2+5;
+ const nu=gs.reduce((n,o)=>n+o.uw,0),sv=node(2,mid,s,`API ${info.api.length} · 인증 없는 쓰기 ${nu} · ${Object.keys(info.langs).slice(0,2).join(', ')||'언어 미확인'}`,COL[s],'svc',k);
+ if(bi)frames+=`<path d="M8 ${top-9}H${Wd-8}" stroke="#202227"/>`;
+ if(!ps.length){const p=node(1,mid,'포트 미확인','코드에 적힌 포트 없음',C.ln,'port',k);link(ext,p,C.ln,k+' ext',1);link(p,sv,C.ln,k,1)}
+ ps.forEach((p,i)=>{const n=node(1,row(i),':'+p.port,p.all?'모든 주소(0.0.0.0) 바인딩':p.file,p.all?C.mid:C.ln,'port',k);link(ext,n,p.all?C.mid:C.ln,k+' ext');link(n,sv,C.ln,k)});
+ gv.forEach((o,i)=>{const c=gstat(s,o.g)||C[risk(o)],n=node(3,row(i),o.g,`${o.n}개 · 쓰기 ${o.w} · 인증 흔적 없음 ${o.u}`,c,'api',k,`data-s="${e(s)}" data-g="${e(o.g)}" style="cursor:pointer"`);link(sv,n,c,k)});
+ if(gs.length>9){const r=gs.slice(9),n=node(3,row(gv.length),`그 외 ${r.length}묶음`,`${r.reduce((a,b)=>a+b.n,0)}개 · 인증 없는 쓰기 ${r.reduce((a,b)=>a+b.uw,0)}`,C.ln,'api',k);link(sv,n,C.ln,k,1)}
+ right.forEach((d,i)=>{const n=node(4,row(i),d.t,d.sub,d.c,d.ic,k);bus(sv,n,top-4,d.c,k,d.ic==='out')})});
+const lg=[[C.bad,'인증 없는 쓰기'],[C.mid,'인증 흔적 일부 · 모든 주소 바인딩'],[C.ok,'인증 흔적 · 내부 호출'],[C.st,'DB · 캐시'],[C.out,'외부로 나감 (점선)']];
+let lx=16;const leg=lg.map(([c,t])=>{const s=`<rect x="${lx}" y="${H-24}" width="14" height="4" rx="2" fill="${c}"/><text x="${lx+20}" y="${H-19}" fill="#7d828d" font-size="12">${t}</text>`;lx+=t.length*11+44;return s}).join('');
+map.innerHTML=frames+`<g>${edges}</g><g>${nodes}</g>`+leg+(HD?`<text x="${Wd-16}" y="${H-19}" text-anchor="end" font-size="12" fill="#7d828d">API 묶음 테두리는 실제 응답 기준</text>`:'');
+map.onmouseover=ev=>{const g=ev.target.closest('.nd');map.classList.toggle('f',!!g);if(!g)return;const k=g.dataset.k.split(' ')[0];
+ map.querySelectorAll('.e').forEach(p=>p.classList.toggle('hl',p.dataset.k.split(' ').includes(k)||(k==='ext'&&p.dataset.k.includes('ext'))))};
+map.onmouseleave=()=>map.classList.remove('f');
+map.onclick=ev=>{const g=ev.target.closest('.nd[data-g]');if(!g)return;fs=g.dataset.s;q=g.dataset.g.toLowerCase();drawApi();document.getElementById('s-api').scrollIntoView({behavior:'smooth'})};
 
 /* API 표 */
 let fs='전체',q='';
