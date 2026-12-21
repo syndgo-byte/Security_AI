@@ -33,3 +33,4 @@ data/semgrep-rules/
 data/osv/
 data/kev.json
 data/offline_manifest.json
+data/ai_gate.json

@@ -274,23 +274,32 @@ def render(result: dict) -> str:
     return tpl.replace("__DATA__", data)
 
 
-def merge(paths: list[str], out: str) -> int:
-    """진단서 HTML 여러 개 → 탭으로 고르는 한 파일 (다시 진단하지 않고 안에 든 결과만 모음)."""
+def load_reports(paths: list[str]) -> list[dict]:
+    """진단서 HTML 안에 든 결과 데이터를 꺼낸다 (다시 진단하지 않음)."""
     rs = []
     for p in paths:
         t = Path(p).read_text(encoding="utf-8")
         m = re.search(r"const (?:R|DATA)=", t)
         if not m:
-            print(f"진단서가 아님: {p}", file=sys.stderr)
-            return 2
+            raise ValueError(f"진단서가 아님: {p}")
         d = json.JSONDecoder().raw_decode(t, m.end())[0]  # 뒤에 이어진 JS 는 무시
         rs += d if isinstance(d, list) else [d]
+    return rs
+
+
+def merge(paths: list[str], out: str) -> int:
+    """진단서 HTML 여러 개 → 탭으로 고르는 한 파일."""
+    try:
+        rs = load_reports(paths)
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 2
     Path(out).write_text(render(rs), encoding="utf-8")
     print(f"진단서 {len(rs)}개 → {out}")
     return 0
 
 
-def main(zip_path: str, out: str | None, offline: bool, urls: list[str] | None = None, passive: bool = False) -> int:
+def main(zip_path: str, out: str | None, offline: bool, urls: list[str] | None = None, passive: bool = False, ai: bool = False) -> int:
     z = Path(zip_path)
     if not zipfile.is_zipfile(z):
         print(f"zip 파일이 아님: {z}", file=sys.stderr)
@@ -300,6 +309,12 @@ def main(zip_path: str, out: str | None, offline: bool, urls: list[str] | None =
     except ValueError as e:
         print(str(e), file=sys.stderr)
         return 2
+    if ai:
+        from .ai import gate
+        try:
+            print(f"사내 AI 의견 {gate.opinions(r['todo'])}건" if gate.state().get("open") else "사내 AI 통로가 닫혀 있어 규칙 판정만")
+        except Exception as e:  # AI 가 실패해도 규칙 판정 진단서는 낸다
+            print(f"사내 AI 실패, 규칙 판정만: {e}", file=sys.stderr)
     o = Path(out) if out else z.with_name(z.stem + "_진단서.html")
     o.write_text(render(r), encoding="utf-8")
     bad = sum(1 for row in r["diag"] for c in row["cells"] if c[0] == "bad")

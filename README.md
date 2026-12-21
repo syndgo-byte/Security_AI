@@ -1,5 +1,5 @@
 # Security_AI
-마지막 업데이트: 2026-12-21 13:24 (Asia/Seoul)
+마지막 업데이트: 2026-12-21 13:59 (Asia/Seoul)
 AI 모델들로 CVE, 개인정보, 웹 등 취약점 수집 및 MCP 허브 연결 후 다른 서비스 전체 점검 및 딸깍 조치
 
 마지막 업데이트: 2026-12-19 22:00
@@ -110,6 +110,20 @@ python -m pytest -q
 | 폐쇄망 | `python -m security update-apply pack.zip` | sha256 검증 후 `data/` 에 넣기. 하나라도 틀리면 아무것도 안 바꿈 |
 | 폐쇄망 | `python -m security update-status` | 반입 데이터 날짜 |
 | 어디서나 | `python -m security inventory [-o 목록.html]` | 서비스별 API · 포트(코드 × 실제 LISTEN) · 외부 주소 |
+
+## 소스코드 진단 모듈 (폐쇄망 PC 단독)
+
+Hub 는 연결된 서비스를 직접 진단한다. 이 모듈은 받은 소스 압축 파일을 따로 진단할 때 쓴다. 서버를 띄우지 않고, 코드는 실행하지 않고 읽기만 한다.
+
+| 어디서 | 명령 | 하는 일 |
+|---|---|---|
+| 인터넷 PC | `python scripts/make_bundle.py -o 반입폴더 --pack pack.zip` | 휠 · 업데이트 · `설치.bat` · `진단기.bat` 묶음 (폐쇄망 PC 에 파이썬 3.11+ 필요) |
+| 폐쇄망 PC | `python -m security gui` | 창에서 zip 고르기 → `이름_진단서.html` + 카톡용(스크립트 없음, Edge 있을 때) |
+| 어디서나 | `python -m security merge-reports --static -o 묶음.html a_진단서.html b_진단서.html` | 진단서 여러 개 → 통합 + 페이지별 한 파일 (카톡용) |
+| 폐쇄망 PC | `python -m security ai-gate open --url http://10.x.x.x:11434 --model 이름 --minutes 60` | 사내 AI 통로 열기. 사설망 IP 만, 시간 지나면 자동으로 닫힘. `close` · `status` |
+| 폐쇄망 PC | `python -m security audit-zip a.zip --offline --ai` | 통로가 열려 있으면 고칠 것마다 AI 의견을 붙임 (항목 이름 · 위치만 보냄, 코드 원문 안 보냄) |
+
+판정은 규칙이 기본이다 ('고칠 것' / '문제없다고 본 이유'). AI 의견은 참고용으로 덧붙기만 한다. 통로는 듣는 포트가 없고, 프록시 · 리다이렉트를 따르지 않는다.
 
 `--offline` 진단도 `data/osv` 가 있으면 의존성 CVE 를 로컬로 대조한다.
 Hub: `GET /security/inventory` (JSON), `GET /security/ui/inventory` (화면, JS 없음), `GET /security/offline/status`.

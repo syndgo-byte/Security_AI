@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 import time
 
 from . import engine, remediate, store
@@ -72,6 +73,14 @@ def main(argv=None) -> int:
     mr = sub.add_parser("merge-reports", help="진단서 HTML 여러 개를 탭 한 파일로")
     mr.add_argument("html", nargs="+")
     mr.add_argument("-o", "--out", required=True)
+    mr.add_argument("--static", action="store_true", help="스크립트 없는 한 파일 (카톡용, 통합 + 페이지별). Edge 필요")
+    za.add_argument("--ai", action="store_true", help="사내 AI 통로가 열려 있으면 고칠 것마다 AI 의견을 붙임")
+    sub.add_parser("gui", help="[폐쇄망 PC] 진단기 창: 압축 파일 골라 진단 → 진단서 열기 (서버 안 띄움)")
+    ag = sub.add_parser("ai-gate", help="사내 AI 통로 열기 · 닫기 · 상태 (평소 닫힘, 열면 정한 시간 뒤 자동으로 닫힘)")
+    ag.add_argument("action", choices=["open", "close", "status"])
+    ag.add_argument("--url", help="사내 AI 서버 주소 (사설망 IP 만, OpenAI 호환 /v1/chat/completions)")
+    ag.add_argument("--model", default="local")
+    ag.add_argument("--minutes", type=int, default=60)
     up = sub.add_parser("update-pack", help="[인터넷 PC] OSV DB · KEV · Semgrep 규칙을 폐쇄망 반입용 zip 으로")
     up.add_argument("-o", "--out", required=True)
     up.add_argument("--eco", action="append", help="OSV 생태계 (기본 PyPI, npm)")
@@ -100,10 +109,30 @@ def main(argv=None) -> int:
 
     if args.cmd == "merge-reports":
         from . import zipaudit
+        if args.static:
+            from . import static_export
+            print(static_export.build(zipaudit.load_reports(args.html), Path(args.out)))
+            return 0
         return zipaudit.merge(args.html, args.out)
     if args.cmd == "audit-zip":
         from . import zipaudit
-        return zipaudit.main(args.zip, args.out, args.offline, args.url, args.passive)
+        return zipaudit.main(args.zip, args.out, args.offline, args.url, args.passive, args.ai)
+    if args.cmd == "gui":
+        from . import gui
+        return gui.main()
+    if args.cmd == "ai-gate":
+        from .ai import gate
+        if args.action == "open":
+            if not args.url:
+                p.error("--url 필요")
+            try:
+                print(json.dumps(gate.open_gate(args.url, args.model, args.minutes), ensure_ascii=False))
+            except ValueError as e:
+                print(e, file=sys.stderr)
+                return 2
+        else:
+            print(json.dumps(gate.close_gate() if args.action == "close" else gate.state(), ensure_ascii=False))
+        return 0
 
     if args.cmd == "kernel":
         from . import kernel
