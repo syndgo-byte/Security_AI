@@ -200,9 +200,9 @@ map.onmouseover=ev=>{const g=ev.target.closest('.nd');map.classList.toggle('f',!
 map.onmouseleave=()=>map.classList.remove('f');
 /* 묶음별 기능 목록: 스크립트 없이도(카톡) 펼쳐지게 details 로 그린다. 구성도 상자를 누르면 #gl-* 로 이동하며 열린다 */
 const MW={GET:'조회',POST:'등록',PUT:'수정',PATCH:'수정',DELETE:'삭제'};
-document.getElementById('grps').innerHTML=bands.map(({s,gs},bi)=>`<h3 class="gh">${e(s)} — 기능 주소 묶음 ${gs.length}개 · 묶음을 누르면 안에 든 기능이 펼쳐집니다</h3>`+gs.map((o,i)=>{const L=R.services[s].api.filter(a=>seg(a.path)===o.g);
- return `<details class="gd ${risk(o)}"><summary><b>${e(o.g)}</b> 기능 ${o.n}개 · 로그인 확인 못 찾음 ${o.u} · 그중 데이터를 바꾸는 기능 ${o.uw}</summary><table class="gt" id="gl-${bi}-${i}"><thead><tr><th>하는 일</th><th>주소</th><th>로그인 확인</th><th>코드 위치</th></tr></thead><tbody>${L.map(a=>{const w=WR.test(a.method)&&a.auth!=='인증 흔적';
- return `<tr${w?' class="w"':''}><td>${e(a.method)} (${MW[a.method]||'기타'})</td><td><code>${e(a.path)}</code></td><td>${a.auth==='인증 흔적'?'있음':'못 찾음'}</td><td>${e(a.file)}:${a.line}</td></tr>`}).join('')}</tbody></table></details>`}).join('')).join('');
+document.getElementById('grps').innerHTML=bands.map(({s,gs},bi)=>`<h3 class="gh">${e(s)} — 기능 주소 묶음 ${gs.length}개 · 묶음을 누르면 안에 든 기능이 펼쳐집니다 · 기능 주소는 따로 포트를 갖지 않고 프로그램이 여는 포트로 같이 받습니다</h3>`+gs.map((o,i)=>{const L=R.services[s].api.filter(a=>seg(a.path)===o.g),PT=[...new Set((R.services[s].ports||[]).map(p=>':'+p.port))].join(', ')||'모름';
+ return `<details class="gd ${risk(o)}"><summary><b>${e(o.g)}</b> 포트 ${PT} · 기능 ${o.n}개 · 로그인 확인 못 찾음 ${o.u} · 그중 데이터를 바꾸는 기능 ${o.uw}</summary><table class="gt" id="gl-${bi}-${i}"><thead><tr><th>하는 일</th><th>주소</th><th>들어오는 포트</th><th>로그인 확인</th><th>코드 위치</th></tr></thead><tbody>${L.map(a=>{const w=WR.test(a.method)&&a.auth!=='인증 흔적';
+ return `<tr${w?' class="w"':''}><td>${e(a.method)} (${MW[a.method]||'기타'})</td><td><code>${e(a.path)}</code></td><td>${PT}</td><td>${a.auth==='인증 흔적'?'있음':'못 찾음'}</td><td>${e(a.file)}:${a.line}</td></tr>`}).join('')}</tbody></table></details>`}).join('')).join('');
 
 /* API 표 */
 let fs='전체',q='';
