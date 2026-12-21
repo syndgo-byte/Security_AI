@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from . import alerts, engine, kernel, manifest, remediate, store
 from .hubkey import host_ok, key_ok
@@ -96,6 +96,26 @@ def kernel_monitor(sandbox: bool = False):
 @app.post("/kernel/simulate")
 def kernel_simulate(kind: str = "drift_sysctl"):
     return kernel.simulate_threat(kernel.sandbox_host(), kind)
+
+
+@app.get("/inventory")
+def inventory(service: str | None = None):
+    """서비스별 API · 포트(코드 × 실제 열림) · 외부 주소. Hub 자산 목록."""
+    from . import inventory as inv
+    t = _target_or_404(service)
+    return inv.collect({service: t[service]} if service else t)
+
+
+@app.get("/ui/inventory", response_class=HTMLResponse)
+def inventory_page(service: str | None = None):
+    from . import inventory as inv
+    return inv.render(inventory(service))
+
+
+@app.get("/offline/status")
+def offline_status():
+    from . import offline
+    return offline.status()
 
 
 @app.get("/targets")

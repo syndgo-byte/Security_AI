@@ -72,7 +72,31 @@ def main(argv=None) -> int:
     mr = sub.add_parser("merge-reports", help="진단서 HTML 여러 개를 탭 한 파일로")
     mr.add_argument("html", nargs="+")
     mr.add_argument("-o", "--out", required=True)
+    up = sub.add_parser("update-pack", help="[인터넷 PC] OSV DB · KEV · Semgrep 규칙을 폐쇄망 반입용 zip 으로")
+    up.add_argument("-o", "--out", required=True)
+    up.add_argument("--eco", action="append", help="OSV 생태계 (기본 PyPI, npm)")
+    sub.add_parser("update-apply", help="[폐쇄망] 반입한 업데이트 zip 검증 후 data/ 에 넣기").add_argument("zip")
+    sub.add_parser("update-status", help="반입된 오프라인 데이터 날짜")
+    iv = sub.add_parser("inventory", help="자산 목록: API · 포트(코드 × 실제 열림) · 외부 주소")
+    iv.add_argument("--service")
+    iv.add_argument("-o", "--out", help="HTML 로 저장 (없으면 JSON 출력)")
     args = p.parse_args(argv)
+
+    if args.cmd == "inventory":
+        from . import inventory
+        t = load_targets()
+        inv = inventory.collect({args.service: t[args.service]} if args.service else t)
+        if args.out:
+            open(args.out, "w", encoding="utf-8").write(inventory.render(inv))
+        else:
+            print(json.dumps(inv, ensure_ascii=False, indent=1))
+        return 0
+    if args.cmd in ("update-pack", "update-apply", "update-status"):
+        from . import offline
+        r = (offline.build(args.out, tuple(args.eco or offline.ECOS)) if args.cmd == "update-pack"
+             else offline.apply(args.zip) if args.cmd == "update-apply" else offline.status())
+        print(json.dumps(r, ensure_ascii=False, indent=1))
+        return 0
 
     if args.cmd == "merge-reports":
         from . import zipaudit

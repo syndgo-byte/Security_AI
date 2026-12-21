@@ -1,5 +1,5 @@
 # Security_AI
-마지막 업데이트: 2026-12-20 17:04 (Asia/Seoul)
+마지막 업데이트: 2026-12-21 12:40 (Asia/Seoul)
 AI 모델들로 CVE, 개인정보, 웹 등 취약점 수집 및 MCP 허브 연결 후 다른 서비스 전체 점검 및 딸깍 조치
 
 마지막 업데이트: 2026-12-19 22:00
@@ -101,3 +101,15 @@ API: `GET /ai/status`, `POST /ai/intel?days=`, `POST /ai/review?allow_code=true&
 ```
 python -m pytest -q
 ```
+
+## 폐쇄망 업데이트 · 자산 목록
+
+| 어디서 | 명령 | 하는 일 |
+|---|---|---|
+| 인터넷 PC | `python -m security update-pack -o pack.zip` | OSV DB(PyPI·npm) · CISA KEV · `data/semgrep-rules` 를 zip 하나로 (서비스 정보 전송 없음) |
+| 폐쇄망 | `python -m security update-apply pack.zip` | sha256 검증 후 `data/` 에 넣기. 하나라도 틀리면 아무것도 안 바꿈 |
+| 폐쇄망 | `python -m security update-status` | 반입 데이터 날짜 |
+| 어디서나 | `python -m security inventory [-o 목록.html]` | 서비스별 API · 포트(코드 × 실제 LISTEN) · 외부 주소 |
+
+`--offline` 진단도 `data/osv` 가 있으면 의존성 CVE 를 로컬로 대조한다.
+Hub: `GET /security/inventory` (JSON), `GET /security/ui/inventory` (화면, JS 없음), `GET /security/offline/status`.

@@ -138,21 +138,29 @@ def scan(service: str, root: Path, offline: bool = False) -> list[Finding]:
                            "배포마다 다른 버전이 설치될 수 있어 취약 버전 여부를 확정할 수 없습니다. "
                            "lock 파일(pip freeze > requirements.lock 등)을 두거나 == 로 고정하세요. >= 하한은 CVE 를 따로 조회합니다.",
                            names[:200]))
-    if offline or not pinned:
+    if not pinned:
         return out
-    try:
-        res = _post(f"{OSV}/querybatch", {"queries": [
-            {"package": {"name": d.name, "ecosystem": d.ecosystem}, "version": d.version} for d in pinned]})
-    except OSError as e:
-        out.append(Finding(service, "deps", "DEPS-OSV-UNREACHABLE", "low", "OSV 조회 실패", "", 0, str(e)))
-        return out
+    if offline:   # 반입한 OSV 색인(data/osv)이 있으면 그것으로, 없으면 CVE 대조 생략
+        from .. import offline as off
+        found = [[v for v in (off.osv_index(d.ecosystem) or {}).get(d.name.lower(), [])
+                  if off.affected(v, d.name, d.version, _vkey)] for d in pinned]
+    else:
+        try:
+            res = _post(f"{OSV}/querybatch", {"queries": [
+                {"package": {"name": d.name, "ecosystem": d.ecosystem}, "version": d.version} for d in pinned]})
+        except OSError as e:
+            out.append(Finding(service, "deps", "DEPS-OSV-UNREACHABLE", "low", "OSV 조회 실패", "", 0, str(e)))
+            return out
+        found = [r.get("vulns") or [] for r in res.get("results", [])]
     cache: dict[str, dict] = {}
-    for d, r in zip(pinned, res.get("results", [])):
-        vulns = r.get("vulns") or []
+    for d, vulns in zip(pinned, found):
         if not vulns:
             continue
         details = []
         for v in vulns:
+            if offline:
+                details.append(v)
+                continue
             if v["id"] not in cache:
                 try:
                     cache[v["id"]] = _get(f"{OSV}/vulns/{v['id']}")

@@ -30,3 +30,6 @@ node_modules/
 .venv/
 venv/
 data/semgrep-rules/
+data/osv/
+data/kev.json
+data/offline_manifest.json
