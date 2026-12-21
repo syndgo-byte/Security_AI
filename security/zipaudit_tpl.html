@@ -60,6 +60,7 @@ body{-webkit-text-size-adjust:100%;text-size-adjust:100%}[hidden]{display:none!i
 #map .e{transition:opacity .15s}#map.f .e{opacity:.12}#map.f .e.hl{opacity:1;stroke-width:2.4}#map .nd:hover rect{fill:#22242a}
 .wrap{max-width:1480px}.kpi{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
 @media(min-width:1100px){#todo{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}#todo .td{margin:0}}
+.guide{background:var(--p);border:1px solid var(--line);border-radius:10px;padding:12px 16px;font-size:14px}.guide p{margin:6px 0}.guide>b{color:var(--acc)}
 /* 폰: 표를 카드로 쌓고 글자를 키움 — 칸이 잘리지 않고, 확대해도 가로로 밀리지 않게 */
 @media(max-width:700px){
  body{font-size:16px}.wrap{padding:0 12px}h1{font-size:22px}h2{font-size:18px}
@@ -78,22 +79,26 @@ body{-webkit-text-size-adjust:100%;text-size-adjust:100%}[hidden]{display:none!i
 <div class="top"><div class="wrap"><span id="tabs" role="group" aria-label="서비스 진단서"></span><span class="fs" role="group" aria-label="글자 크기"><button type="button" id="fm" aria-label="글자 작게">가−</button><button type="button" id="fp" aria-label="글자 크게">가+</button></span></div></div>
 <div id="rep">
 <header><div class="wrap"><h1>소스 코드 보안 진단서</h1><div class="meta" id="meta"></div>
-<nav class="toc"><a href="#s-map">계통도</a><a href="#s-todo">조치 목록</a><a href="#s-ok">양호 판정 근거</a><a href="#s-api">API 목록</a><a href="#s-sast">1. 정적 진단 (SAST)</a><a href="#s-dast">2. 동적 진단 (DAST)</a><a href="#s-law">3. 종합 (법령 · 기준)</a></nav></div></header>
+<nav class="toc"><a href="#s-map">구성도</a><a href="#s-todo">고칠 것</a><a href="#s-ok">문제없는 이유</a><a href="#s-api">기능 주소(API) 목록</a><a href="#s-sast">1. 코드 점검</a><a href="#s-dast">2. 실제 접속 점검</a><a href="#s-law">3. 법 기준</a></nav></div></header>
 <section><div class="wrap"><div class="kpi" id="kpi"></div></div></section>
-<section id="s-map"><div class="wrap"><h2>서비스 계통도 — 요청이 어디로 들어와 어디로 가나</h2><p class="rule">노드에 마우스를 올리면 연결선만 보이고, API 묶음을 누르면 아래 API 목록이 그 묶음으로 걸러집니다.</p><div class="box"><svg id="map" role="img" aria-label="서비스 계통도"></svg></div></div></section>
-<section id="s-todo"><div class="wrap"><h2>조치 목록 — 무엇이 취약하고 어떻게 고치나</h2><p class="rule" id="todo-note"></p><div id="todo"></div></div></section>
-<section id="s-ok"><div class="wrap"><h2>양호 판정 근거 — 왜 양호로 봤나</h2><p class="rule" id="ok-note"></p>
-<div class="box"><table id="okt"><colgroup><col style="width:24%"><col style="width:8%"><col style="width:12%"><col style="width:14%"><col></colgroup><thead><tr><th>항목</th><th>구분</th><th>서비스</th><th>근거</th><th>판정 이유</th></tr></thead><tbody></tbody></table></div></div></section>
-<section id="s-api"><div class="wrap"><h2>API 목록</h2><div class="ctl" id="sf"></div>
+<section><div class="wrap"><div class="guide"><b>읽는 법</b>
+<p><span class="b b-bad">위험</span> 바로 고칠 것 · <span class="b b-mid">확인 필요</span> 일부러 그렇게 만든 거면 괜찮지만 한 번 볼 것 · <span class="b b-ok">문제없음</span> 점검한 범위 안에서 문제를 못 찾음 · <span class="b b-na">판단 못 함</span> 코드만으론 알 수 없어 사람이 확인</p>
+<p><b>코드 점검</b> 프로그램 소스를 읽어서 위험한 작성 방식을 찾음 (프로그램을 실행하지 않음) · <b>실제 접속 점검</b> 켜져 있는 서비스에 직접 접속해서 막혀 있는지 봄 (읽기 요청만 보냄)</p>
+<p><b>API(기능 주소)</b> 화면 뒤에서 데이터를 주고받는 주소 · <b>포트</b> 서비스가 접속을 받는 문 번호 · <b>로그인 확인 없음</b> 그 기능 근처 코드에서 로그인 검사를 못 찾음 (앞단에서 한꺼번에 막고 있으면 실제로는 안전할 수 있음)</p></div></div></section>
+<section id="s-map"><div class="wrap"><h2>서비스 구성도 — 접속이 어디로 들어와 어디로 이어지나</h2><p class="rule">왼쪽에서 오른쪽으로 읽습니다. 바깥 사용자 → 접속 문(포트) → 프로그램(서비스) → 기능 주소(API) → 데이터 저장소 · 바깥 연결. 빨간 선은 로그인 확인 없이 데이터를 바꿀 수 있어 보이는 곳입니다.</p><div class="box"><svg id="map" role="img" aria-label="서비스 계통도"></svg></div></div></section>
+<section id="s-todo"><div class="wrap"><h2>고칠 것 — 무엇이 문제이고 어떻게 고치나</h2><p class="rule" id="todo-note"></p><div id="todo"></div></div></section>
+<section id="s-ok"><div class="wrap"><h2>문제없다고 본 이유</h2><p class="rule" id="ok-note"></p>
+<div class="box"><table id="okt"><colgroup><col style="width:24%"><col style="width:8%"><col style="width:12%"><col style="width:14%"><col></colgroup><thead><tr><th>항목</th><th>구분</th><th>서비스</th><th>근거</th><th>이렇게 본 이유</th></tr></thead><tbody></tbody></table></div></div></section>
+<section id="s-api"><div class="wrap"><h2>기능 주소(API) 목록</h2><div class="ctl" id="sf"></div>
 <div class="box"><table id="api"><colgroup></colgroup><thead></thead><tbody></tbody></table></div></div></section>
-<section id="s-sast"><div class="wrap"><h2>1. 정적 진단 (SAST) — 소스 코드를 읽어서 점검</h2>
-<p class="rule">기준: KISA 소프트웨어 보안약점 진단가이드 분류 · 코드는 실행하지 않음<span class="b b-bad">취약</span>심각 · 높음 발견<span class="b b-mid">부분</span>중간 · 낮음 발견 (확인 필요)<span class="b b-ok">양호</span>점검 범위에서 발견 없음<span class="b b-na">판단 불가</span>점검할 파일 · 대상 없음 — 항목을 누르면 점검 방법 · 범위 · 발견 코드</p>
+<section id="s-sast"><div class="wrap"><h2>1. 코드 점검 — 소스 코드를 읽어서 찾은 것</h2>
+<p class="rule">기준: KISA 소프트웨어 보안약점 진단가이드 분류 · 코드는 실행하지 않음<span class="b b-bad">위험</span>심각 · 높음 발견<span class="b b-mid">확인 필요</span>중간 · 낮음 발견<span class="b b-ok">문제없음</span>점검 범위에서 발견 없음<span class="b b-na">판단 못 함</span>점검할 파일 · 대상 없음 — 항목을 누르면 점검 방법 · 범위 · 발견 코드</p>
 <div class="box"><table id="sast"><thead></thead><tbody></tbody></table></div></div></section>
-<section id="s-dast"><div class="wrap"><h2>2. 동적 진단 (DAST) — 실행 중인 서비스에 요청을 보내 점검</h2>
+<section id="s-dast"><div class="wrap"><h2>2. 실제 접속 점검 — 켜져 있는 서비스에 직접 접속해 본 결과</h2>
 <p class="rule" id="dast-note"></p>
 <div class="box"><table id="dast"><thead></thead><tbody></tbody></table></div></div></section>
-<section id="s-law"><div class="wrap"><h2>3. 종합 — 법령 · 기준 조항별</h2>
-<p class="rule"><span class="b b-bad">취약</span>심각 · 높음 발견<span class="b b-mid">부분</span>중간 · 낮음 발견<span class="b b-ok">발견 없음</span>연결된 자동 규칙이 아무것도 못 찾음 — 조항을 지켰다는 확인이 아님, 보관 기간 · 절차 · 문서는 사람이 확인<span class="b b-na">수동</span>자동 판정 규칙 없음<span id="lgd"></span> — 조항을 누르면 근거</p>
+<section id="s-law"><div class="wrap"><h2>3. 법 기준으로 다시 보기 — 조항마다 지켰는지</h2>
+<p class="rule"><span class="b b-bad">위험</span>심각 · 높음 발견<span class="b b-mid">확인 필요</span>중간 · 낮음 발견<span class="b b-ok">발견 없음</span>연결된 자동 규칙이 아무것도 못 찾음 — 조항을 지켰다는 확인이 아님, 보관 기간 · 절차 · 문서는 사람이 확인<span class="b b-na">직접 확인</span>자동 판정 규칙 없음<span id="lgd"></span> — 조항을 누르면 근거</p>
 <div class="box"><table id="diag"><thead></thead><tbody></tbody></table></div></div></section>
 </div>
 <script>
@@ -109,7 +114,7 @@ TB.onclick=ev=>{const b=ev.target.closest('button[data-i]');if(!b)return;TB.quer
 function draw(R){
 REP.innerHTML=BODY;
 const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const SV=Object.keys(R.services),W={ok:'양호',mid:'부분',bad:'취약',na:'수동'},W2={...W,na:'판단 불가'};
+const SV=Object.keys(R.services),W={ok:'문제없음',mid:'확인 필요',bad:'위험',na:'직접 확인'},W2={...W,na:'판단 못 함'},SRC={SAST:'코드 점검',DAST:'실제 접속'};
 const PAL=['#7aa2c7','#a08ac9','#6fb5ad','#c98a8a','#9fb46b','#c79a6b'],COL=Object.fromEntries(SV.map((s,i)=>[s,PAL[i%PAL.length]]));
 const ALL=SV.flatMap(s=>R.services[s].api.map(a=>({...a,svc:s})));
 const seg=p=>'/'+((p||'/').split('/').filter(Boolean)[0]||'');
@@ -118,13 +123,13 @@ const DS=R.dast||{},HD=Object.keys(DS).length>0,dv=a=>a.dast||'',dk=v=>v.split('
 const diffN=R.diag.reduce((n,r)=>n+r.cells.filter(c=>c[6]).length,0),openN=ALL.filter(a=>a.dast==='열림'&&a.auth==='인증 흔적').length;
 const gstat=(s,g)=>{const xs=R.services[s].api.filter(a=>seg(a.path)===g&&a.status);if(!xs.length)return null;
  return xs.some(a=>a.dast==='열림'&&a.auth==='인증 흔적')?'#d06a6a':xs.every(a=>/차단|로그인/.test(a.dast))?'#6fbf8e':'#d6a95a'};
-document.getElementById('meta').textContent=`${R.zip} · 진단일 ${R.when} · 오픈소스 도구 ${[...new Set(SV.flatMap(s=>R.services[s].tools||[]))].join(' · ')||'없음'}${R.offline?' · 의존성 CVE 조회 안 함':''}${HD?' · 동적 진단 '+Object.entries(DS).map(([k,v])=>k+' '+v.url).join(', '):' · 동적 진단 안 함 (--url 없음)'}`;
-document.getElementById('kpi').innerHTML=[['파일',R.files],['서비스',SV.length],['API',ALL.length],['취약 (SAST·DAST)',cnt.bad],['부분',cnt.mid],['양호',cnt.ok],['판단 불가',cnt.na],...(HD?[['실제 호출 API',ALL.filter(a=>a.status).length],['인증 없이 열림',openN],['코드·실제 불일치',diffN]]:[])].map(([k,v])=>`<div><b>${v}</b><span>${k}</span></div>`).join('');
+document.getElementById('meta').textContent=`${R.zip} · 점검일 ${R.when} · 사용한 무료 점검 도구: ${[...new Set(SV.flatMap(s=>(R.services[s].tools||[]).map(t=>t.split(' ')[0])))].join(' · ')||'없음'}${R.offline?' · 사용 중인 외부 라이브러리의 알려진 취약점 조회: 안 함':''}${HD?' · 실제 접속 점검: '+Object.entries(DS).map(([k,v])=>k+' '+v.url).join(', '):' · 실제 접속 점검: 안 함'}`;
+document.getElementById('kpi').innerHTML=[['파일',R.files],['서비스',SV.length],['기능 주소(API)',ALL.length],['위험',cnt.bad],['확인 필요',cnt.mid],['문제없음',cnt.ok],['판단 못 함',cnt.na],...(HD?[['실제 접속해 본 기능',ALL.filter(a=>a.status).length],['로그인 없이 열림',openN],['코드와 실제가 다름',diffN]]:[])].map(([k,v])=>`<div><b>${v}</b><span>${k}</span></div>`).join('');
 
 /* 조치 목록 */
 const TD=R.todo||[];
-document.getElementById('todo-note').innerHTML=TD.length?`<span class="b b-bad">취약</span>${TD.filter(t=>t.v==='bad').length}건 — 먼저 고칠 것<span class="b b-mid">부분</span>${TD.filter(t=>t.v==='mid').length}건 — 확인하고 의도된 것이면 예외로 기록 · 아래 각 항목에 위치 · 실제 코드(또는 보낸 요청과 받은 응답) · 고치는 법`:'취약 · 부분 판정이 없음 — 점검 범위 안에서 고칠 것을 찾지 못함 (아래 SAST · DAST 표에서 점검 범위 확인)';
-document.getElementById('todo').innerHTML=TD.map((t,i)=>`<div class="td v-${t.v}"><h3><span class="b b-${t.v}">${W2[t.v]}</span>${i+1}. ${e(t.name)} <span class="tag">${t.src}</span><span class="tag">${e(t.svc)}</span></h3><div class="muted">${e(t.cat)} · ${e(t.why)}</div>
+document.getElementById('todo-note').innerHTML=TD.length?`<span class="b b-bad">위험</span>${TD.filter(t=>t.v==='bad').length}건 — 먼저 고칠 것<span class="b b-mid">확인 필요</span>${TD.filter(t=>t.v==='mid').length}건 — 확인하고 의도된 것이면 예외로 기록 · 아래 각 항목에 위치 · 실제 코드(또는 보낸 요청과 받은 응답) · 고치는 법`:'위험 · 확인 필요 항목이 없음 — 점검 범위 안에서 고칠 것을 찾지 못함 (아래 코드 점검 · 실제 접속 점검 표에서 점검 범위 확인)';
+document.getElementById('todo').innerHTML=TD.map((t,i)=>`<div class="td v-${t.v}"><h3><span class="b b-${t.v}">${W2[t.v]}</span>${i+1}. ${e(t.name)} <span class="tag">${SRC[t.src]||t.src}</span><span class="tag">${e(t.svc)}</span></h3><div class="muted">${e(t.cat)} · ${e(t.why)}</div>
 <div class="kv"><b>어디에 · 무엇이</b><div>${t.locs.map(l=>`<div class="loc"><code>${e(l.where)}</code> <span class="muted">${e(l.what)}</span>${l.code?`<pre>${e(l.code)}</pre>`:''}${l.fix?`<div class="fx">이 줄의 조치: ${e(l.fix)}</div>`:''}</div>`).join('')||'<span class="muted">위치 정보 없음 (설정이 없어서 생긴 판정)</span>'}${t.more?`<div class="muted">외 ${t.more}곳 — 아래 ${t.src} 표에서 전체 확인</div>`:''}</div>
 ${t.risk?`<b>왜 위험한가</b><span>${e(t.risk)}</span>`:''}<b>고치는 법</b><div>${e(t.fix)}${t.examples.map(x=>`<div class="ex"><div><span class="bf">예시 · 고치기 전 (${e(x.lang)})</span><pre>${e(x.before)}</pre></div><div><span class="af">예시 · 고친 후</span><pre>${e(x.after)}</pre></div></div>`).join('')}</div></div></div>`).join('');
 addEventListener('claude:export',ev=>ev.detail.setRows('#todo',TD.map(t=>({판정:W2[t.v],구분:t.src,서비스:t.svc,항목:t.name,위치:t.locs.map(l=>l.where).join(', '),문제:t.why,위험:t.risk,조치:t.fix}))));
@@ -136,17 +141,17 @@ Object.entries(R.dast||{}).forEach(([s,d])=>(d.items||[]).forEach(x=>{if(x.v==='
 OK.sort((a,b)=>(a.basis==='absent')-(b.basis==='absent'));
 const okN=k=>OK.filter(o=>o.basis===k).length;
 document.getElementById('ok-note').innerHTML=`양호 ${OK.length}칸<span class="bs bs-guard" style="margin-left:10px">보호 코드 확인</span> ${okN('guard')} — 위험 패턴이 없고, 막는 코드도 찾음<span class="bs bs-req" style="margin-left:10px">요청으로 확인</span> ${okN('req')} — 실제로 보낸 요청에서 문제 응답 없음<span class="bs bs-absent" style="margin-left:10px">위험 패턴 없음</span> ${okN('absent')} — 위험 코드는 없지만 막는 코드도 못 찾음 (기능이 없거나 다른 방식, 확인 권장) · 줄을 누르면 근거`;
-document.querySelector('#okt tbody').innerHTML=OK.map((o,i)=>`<tr><td><button type="button" class="rx" aria-expanded="false" aria-controls="ok${i}">${e(o.name)}</button><small>${e(o.cat)}</small></td><td><span class="tag">${o.src}</span></td><td>${e(o.svc)}</td><td><span class="bs bs-${o.basis}">${BS[o.basis]}</span></td><td class="muted">${e(o.why)}</td></tr>
+document.querySelector('#okt tbody').innerHTML=OK.map((o,i)=>`<tr><td><button type="button" class="rx" aria-expanded="false" aria-controls="ok${i}">${e(o.name)}</button><small>${e(o.cat)}</small></td><td><span class="tag">${SRC[o.src]||o.src}</span></td><td>${e(o.svc)}</td><td><span class="bs bs-${o.basis}">${BS[o.basis]}</span></td><td class="muted">${e(o.why)}</td></tr>
 <tr class="dt" id="ok${i}" hidden><td colspan="5"><div class="kv"><b>점검 방법</b><span>${e(o.how)}</span><b>점검 범위</b><span>${e(o.scope)}</span></div>
 ${o.guards.length?`<h3 class="sub">찾은 보호 코드 (일부)</h3>${o.guards.map(g=>`<div class="ev"><b>${e(g.file)}:${g.line}</b><pre>${e(g.code)}</pre></div>`).join('')}`:''}
 ${o.reqs.length?`<h3 class="sub">보낸 요청 → 받은 응답 (일부)</h3><table class="rq"><colgroup><col style="width:46%"><col style="width:10%"><col></colgroup><tbody>${o.reqs.slice(0,10).map(r=>`<tr><td><code>${e(r.req)}</code></td><td>${r.status||'—'}</td><td class="muted">${e(r.ctype)} · ${r.len}바이트 ${e((r.body||'').slice(0,90))}</td></tr>`).join('')}</tbody></table>`:''}
 ${o.basis==='absent'?'<div class="muted">보호 코드를 찾지 못했다는 것은 안전 증명이 아님 — 해당 기능이 있는지 담당자가 확인</div>':''}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">양호 판정 없음</td></tr>';
-addEventListener('claude:export',ev=>ev.detail.setRows('#okt',OK.map(o=>({항목:o.name,구분:o.src,서비스:o.svc,근거:BS[o.basis],'판정 이유':o.why,'보호 코드':o.guards.map(g=>g.file+':'+g.line).join(', ')}))));
+addEventListener('claude:export',ev=>ev.detail.setRows('#okt',OK.map(o=>({항목:o.name,구분:o.src,서비스:o.svc,근거:BS[o.basis],'이렇게 본 이유':o.why,'보호 코드':o.guards.map(g=>g.file+':'+g.line).join(', ')}))));
 
 /* 계통도: Hub 계통도처럼 구역(외부 → 진입 포트 → 서비스 → API 묶음 → 저장소 · 외부 연동)을 선으로 잇는다.
    선 · 테두리 색 = 위험: 빨강 인증 없는 쓰기 · 주황 인증 흔적 일부 · 파랑 인증 흔적. 노드에 올리면 연결선만 강조, API 묶음을 누르면 아래 API 표가 걸러진다. */
 const map=document.getElementById('map'),RH=46,NH=36,ZT=58;
-const Z=[['외부',16,150],['진입 포트',206,170],['서비스',416,230],['API 묶음',686,300],['저장소 · 외부 연동',1026,270]],Wd=1312;
+const Z=[['바깥 사용자',16,150],['접속 문 (포트)',206,170],['프로그램 (서비스)',416,230],['기능 주소 묶음 (API)',686,300],['데이터 저장 · 바깥 연결',1026,270]],Wd=1312;
 const C={ok:'#7aa2c7',mid:'#d6a95a',bad:'#d06a6a',ln:'#3a3d45',out:'#c9b458',st:'#a08ac9'};
 const cut=(s,n)=>{s=String(s??'');return s.length>n?s.slice(0,n-1)+'…':s};
 const WR=/POST|PUT|PATCH|DELETE/;
@@ -173,22 +178,22 @@ const bus=(a,b,ty,col,k,dash)=>{const x1=a.x+a.w,xa=x1+20,xb=b.x-18,r=6,dn=b.cy>
  edges+=`<path class="e" data-k="${k}" d="M${x1} ${a.cy}H${xa-r}Q${xa} ${a.cy} ${xa} ${a.cy-r}V${ty+r}Q${xa} ${ty} ${xa+r} ${ty}H${xb-r}Q${xb} ${ty} ${xb} ${ty+r}V${b.cy-r}Q${xb} ${b.cy} ${xb+r} ${b.cy}H${b.x}" fill="none" stroke="${col}" stroke-width="1.6" stroke-opacity=".75"${dash?' stroke-dasharray="4 4"':''}/>`};
 const bands=SV.map(s=>{const info=R.services[s],gs=grp(s),ps=[...new Map((info.ports||[]).map(p=>[p.port,p])).values()].slice(0,4);
  const right=[...(info.stores||[]).map(d=>({t:d.kind,sub:`${d.file}:${d.line}`,c:C.st,ic:'db'})),
-  ...info.outbound.slice(0,6).map(h=>{const p=peer(s,h);return p?{t:'→ '+p,sub:'내부 호출 · '+h,c:C.ok,ic:'svc'}:{t:h,sub:'외부로 나가는 주소',c:C.out,ic:'out'}})];
+  ...info.outbound.slice(0,6).map(h=>{const p=peer(s,h);return p?{t:'→ '+p,sub:'우리 서비스끼리 연결 · '+h,c:C.ok,ic:'svc'}:{t:h,sub:'바깥으로 나가는 연결',c:C.out,ic:'out'}})];
  const gv=gs.slice(0,9);const rows=Math.max(1,ps.length,gv.length+(gs.length>9?1:0),right.length);const top=y;y+=rows*RH+18;return{s,info,gs,gv,ps,right,top,rows}});
 const H=y+44;map.setAttribute('viewBox',`0 0 ${Wd} ${H}`);
 let frames=Z.map(([t,x,w])=>`<rect x="${x-8}" y="12" width="${w+16}" height="${H-48}" rx="10" fill="none" stroke="#2c2e34" stroke-dasharray="5 5"/><text x="${x}" y="34" fill="#7d828d" font-size="12" font-weight="600">${t}</text>`).join('');
-const ext=node(0,(ZT+H-44)/2,'사용자 · 인터넷','요청이 들어오는 곳',C.ln,'net','ext');
+const ext=node(0,(ZT+H-44)/2,'사용자 · 인터넷','접속이 시작되는 곳',C.ln,'net','ext');
 bands.forEach(({s,info,gs,gv,ps,right,top,rows},bi)=>{const mid=top+rows*RH/2-RH/2+NH/2+5,k='s'+bi,row=i=>top+i*RH+NH/2+5;
- const nu=gs.reduce((n,o)=>n+o.uw,0),sv=node(2,mid,s,`API ${info.api.length} · 인증 없는 쓰기 ${nu} · ${Object.keys(info.langs).slice(0,2).join(', ')||'언어 미확인'}`,COL[s],'svc',k);
+ const nu=gs.reduce((n,o)=>n+o.uw,0),sv=node(2,mid,s,`기능 ${info.api.length}개 · 로그인 확인 없음 ${nu} · ${Object.keys(info.langs).slice(0,2).join(', ')||'언어 미확인'}`,COL[s],'svc',k);
  if(bi)frames+=`<path d="M8 ${top-9}H${Wd-8}" stroke="#202227"/>`;
- if(!ps.length){const p=node(1,mid,'포트 미확인','코드에 적힌 포트 없음',C.ln,'port',k);link(ext,p,C.ln,k+' ext',1);link(p,sv,C.ln,k,1)}
- ps.forEach((p,i)=>{const n=node(1,row(i),':'+p.port,p.all?'모든 주소(0.0.0.0) 바인딩':p.file,p.all?C.mid:C.ln,'port',k);link(ext,n,p.all?C.mid:C.ln,k+' ext');link(n,sv,C.ln,k)});
- gv.forEach((o,i)=>{const c=gstat(s,o.g)||C[risk(o)],n=node(3,row(i),o.g,`${o.n}개 · 쓰기 ${o.w} · 인증 흔적 없음 ${o.u}`,c,'api',k,`data-s="${e(s)}" data-g="${e(o.g)}" style="cursor:pointer"`);link(sv,n,c,k)});
- if(gs.length>9){const r=gs.slice(9),n=node(3,row(gv.length),`그 외 ${r.length}묶음`,`${r.reduce((a,b)=>a+b.n,0)}개 · 인증 없는 쓰기 ${r.reduce((a,b)=>a+b.uw,0)}`,C.ln,'api',k);link(sv,n,C.ln,k,1)}
+ if(!ps.length){const p=node(1,mid,'접속 문 모름','코드에 포트 번호가 안 보임',C.ln,'port',k);link(ext,p,C.ln,k+' ext',1);link(p,sv,C.ln,k,1)}
+ ps.forEach((p,i)=>{const n=node(1,row(i),':'+p.port,p.all?'바깥에서도 접속 가능 (0.0.0.0)':p.file,p.all?C.mid:C.ln,'port',k);link(ext,n,p.all?C.mid:C.ln,k+' ext');link(n,sv,C.ln,k)});
+ gv.forEach((o,i)=>{const c=gstat(s,o.g)||C[risk(o)],n=node(3,row(i),o.g,`기능 ${o.n}개 · 그중 로그인 확인 못 찾음 ${o.u}`,c,'api',k,`data-s="${e(s)}" data-g="${e(o.g)}" style="cursor:pointer"`);link(sv,n,c,k)});
+ if(gs.length>9){const r=gs.slice(9),n=node(3,row(gv.length),`그 외 ${r.length}묶음`,`기능 ${r.reduce((a,b)=>a+b.n,0)}개`,C.ln,'api',k);link(sv,n,C.ln,k,1)}
  right.forEach((d,i)=>{const n=node(4,row(i),d.t,d.sub,d.c,d.ic,k);bus(sv,n,top-4,d.c,k,d.ic==='out')})});
-const lg=[[C.bad,'인증 없는 쓰기'],[C.mid,'인증 흔적 일부 · 모든 주소 바인딩'],[C.ok,'인증 흔적 · 내부 호출'],[C.st,'DB · 캐시'],[C.out,'외부로 나감 (점선)']];
+const lg=[[C.bad,'로그인 없이 데이터 변경 가능해 보임'],[C.mid,'일부만 로그인 확인 · 바깥에 열림'],[C.ok,'로그인 확인 있음 · 우리끼리 연결'],[C.st,'데이터 저장소(DB)'],[C.out,'바깥 연결 (점선)']];
 let lx=16;const leg=lg.map(([c,t])=>{const s=`<rect x="${lx}" y="${H-24}" width="14" height="4" rx="2" fill="${c}"/><text x="${lx+20}" y="${H-19}" fill="#7d828d" font-size="12">${t}</text>`;lx+=t.length*11+44;return s}).join('');
-map.innerHTML=frames+`<g>${edges}</g><g>${nodes}</g>`+leg+(HD?`<text x="${Wd-16}" y="${H-19}" text-anchor="end" font-size="12" fill="#7d828d">API 묶음 테두리는 실제 응답 기준</text>`:'');
+map.innerHTML=frames+`<g>${edges}</g><g>${nodes}</g>`+leg+(HD?`<text x="${Wd-16}" y="${H-19}" text-anchor="end" font-size="12" fill="#7d828d">기능 묶음 테두리 색은 실제 접속 결과 기준</text>`:'');
 map.onmouseover=ev=>{const g=ev.target.closest('.nd');map.classList.toggle('f',!!g);if(!g)return;const k=g.dataset.k.split(' ')[0];
  map.querySelectorAll('.e').forEach(p=>p.classList.toggle('hl',p.dataset.k.split(' ').includes(k)||(k==='ext'&&p.dataset.k.includes('ext'))))};
 map.onmouseleave=()=>map.classList.remove('f');
@@ -229,7 +234,7 @@ let si=0;
 document.querySelector('#sast tbody').innerHTML=[...new Set(R.sast.map(x=>x.cat))].map(c=>`<tr class="ar"><td colspan="${SV.length+1}">${e(c)}</td></tr>`+R.sast.filter(x=>x.cat===c).map(x=>{const i=si++;
  return `<tr><td><button type="button" class="rx" aria-expanded="false" aria-controls="sa${i}">${e(x.name)}</button><small>${e(x.what)}</small></td>${x.cells.map(c=>`<td>${vb(c.v,c.why)}</td>`).join('')}</tr>
  <tr class="dt" id="sa${i}" hidden><td colspan="${SV.length+1}"><div class="kv"><b>점검 내용</b><span>${e(x.what)}</span><b>점검 방법</b><span>${e(x.how)}</span><b>적용 규칙</b><span>${x.rules.map(r=>`<code>${e(r)}</code>`).join(' · ')||'—'}</span></div>
- <div class="dg">${x.cells.map((c,j)=>`<div class="dc"><h4>${e(SV[j])} ${vb(c.v)}</h4><div class="muted">점검 범위: ${e(c.scope)}</div><div class="muted">판정 이유: ${e(c.why)}</div>${c.hits.map(fH).join('')}${c.more?`<div class="muted">외 ${c.more}건</div>`:''}</div>`).join('')}</div>${fixH(x.fix)}</td></tr>`}).join('')).join('');
+ <div class="dg">${x.cells.map((c,j)=>`<div class="dc"><h4>${e(SV[j])} ${vb(c.v)}</h4><div class="muted">점검 범위: ${e(c.scope)}</div><div class="muted">이렇게 본 이유: ${e(c.why)}</div>${c.hits.map(fH).join('')}${c.more?`<div class="muted">외 ${c.more}건</div>`:''}</div>`).join('')}</div>${fixH(x.fix)}</td></tr>`}).join('')).join('');
 addEventListener('claude:export',ev=>ev.detail.setRows('#sast',R.sast.map(x=>({분류:x.cat,항목:x.name,'점검 방법':x.how,...Object.fromEntries(SV.map((s,j)=>[s,W2[x.cells[j].v]+' · '+x.cells[j].why])),조치:x.fix}))));
 
 /* 2. DAST: 항목 × 동적 진단한 서비스, 근거 = 보낸 요청 · 받은 응답 */
@@ -237,7 +242,7 @@ const DV=Object.keys(DS);
 const note=document.getElementById('dast-note');
 if(!DV.length){note.innerHTML='동적 진단을 하지 않음 — <code>--url 이름=http://주소</code> 로 이미 실행 중인 서비스 주소를 주면 진행 (GET 요청만 보냄)';document.getElementById('dast').closest('.box').hidden=true}
 else{
- note.innerHTML=`기준: KISA 주요정보통신기반시설 웹 취약점 점검 항목 · GET 요청만, 쓰기 요청 · 로그인 시도 안 보냄 · ${DV.map(s=>`${e(s)} ${e(DS[s].url)} 요청 ${DS[s].sent??0}개${DS[s].passive?' (공격 문자열 끔)':''}`).join(' · ')}<span class="b b-bad">취약</span>공격이 통함 · 보호 없음<span class="b b-mid">부분</span>확인 필요<span class="b b-ok">양호</span>보낸 요청에서 문제 없음<span class="b b-na">판단 불가</span>시험 대상 없음 · 연결 실패`;
+ note.innerHTML=`기준: KISA 주요정보통신기반시설 웹 취약점 점검 항목 · GET 요청만, 쓰기 요청 · 로그인 시도 안 보냄 · ${DV.map(s=>`${e(s)} ${e(DS[s].url)} 요청 ${DS[s].sent??0}개${DS[s].passive?' (공격 문자열 끔)':''}`).join(' · ')}<span class="b b-bad">위험</span>공격이 통함 · 보호 없음<span class="b b-mid">확인 필요</span>확인 필요<span class="b b-ok">문제없음</span>보낸 요청에서 문제 없음<span class="b b-na">판단 못 함</span>시험 대상 없음 · 연결 실패`;
  const base=DS[DV[0]].items.length?DS[DV[0]].items:(DS[DV.find(s=>DS[s].items.length)]||{items:[]}).items;
  const cellOf=(s,k)=>DS[s].error?{v:'na',why:DS[s].error,reqs:[],hits:[],nreq:0}:DS[s].items.find(x=>x.key===k);
  const rqH=rs=>rs.length?`<table class="rq"><colgroup><col style="width:34%"><col style="width:8%"><col style="width:14%"><col style="width:8%"><col></colgroup><thead><tr><th>보낸 요청</th><th>상태</th><th>형식</th><th>길이</th><th>받은 응답 (헤더 · 본문 앞부분)</th></tr></thead><tbody>${rs.map(r=>`<tr><td><code>${e(r.req)}</code>${Object.keys(r.hdr_sent||{}).length?`<small>${e(Object.entries(r.hdr_sent).map(([k,v])=>k+': '+v).join(' · '))}</small>`:''}</td><td>${r.status||'—'}</td><td class="muted">${e(r.ctype)}</td><td class="muted">${r.len}</td><td class="muted">${e(r.note||'')}${Object.entries(r.headers||{}).map(([k,v])=>`<div><code>${e(k)}: ${e(v.slice(0,140))}</code></div>`).join('')}<div>${e(r.body.slice(0,200))}</div></td></tr>`).join('')}</tbody></table>`:'<div class="muted">보낸 요청 없음</div>';
@@ -246,7 +251,7 @@ else{
  document.querySelector('#dast tbody').innerHTML=[...new Set(base.map(x=>x.cat))].map(c=>`<tr class="ar"><td colspan="${DV.length+1}">${e(c)}</td></tr>`+base.filter(x=>x.cat===c).map(x=>{const i=di++;
   return `<tr><td><button type="button" class="rx" aria-expanded="false" aria-controls="da${i}">${e(x.name)}</button>${x.attack?'<span class="atk">공격 문자열</span>':''}<small>${e(x.what)}</small></td>${DV.map(s=>{const c=cellOf(s,x.key);return`<td>${vb(c.v,c.why)}</td>`}).join('')}</tr>
   <tr class="dt" id="da${i}" hidden><td colspan="${DV.length+1}"><div class="kv"><b>점검 내용</b><span>${e(x.what)}</span><b>점검 방법</b><span>${e(x.how)}</span></div>
-  ${DV.map(s=>{const c=cellOf(s,x.key);return`<div class="dc" style="margin-bottom:10px"><h4>${e(s)} ${vb(c.v)}</h4><div class="muted">판정 이유: ${e(c.why)}</div>${c.hits.length?`<ul class="muted">${c.hits.map(h=>`<li>${e(h)}</li>`).join('')}</ul>`:''}<h3 class="sub">근거: 보낸 요청 ${c.nreq}개${c.nreq>c.reqs.length?` 중 ${c.reqs.length}개 표시`:''}</h3>${rqH(c.reqs)}</div>`}).join('')}${fixH(x.fix)}</td></tr>`}).join('')).join('');
+  ${DV.map(s=>{const c=cellOf(s,x.key);return`<div class="dc" style="margin-bottom:10px"><h4>${e(s)} ${vb(c.v)}</h4><div class="muted">이렇게 본 이유: ${e(c.why)}</div>${c.hits.length?`<ul class="muted">${c.hits.map(h=>`<li>${e(h)}</li>`).join('')}</ul>`:''}<h3 class="sub">근거: 보낸 요청 ${c.nreq}개${c.nreq>c.reqs.length?` 중 ${c.reqs.length}개 표시`:''}</h3>${rqH(c.reqs)}</div>`}).join('')}${fixH(x.fix)}</td></tr>`}).join('')).join('');
  addEventListener('claude:export',ev=>ev.detail.setRows('#dast',base.map(x=>({분류:x.cat,항목:x.name,'점검 방법':x.how,...Object.fromEntries(DV.map(s=>{const c=cellOf(s,x.key);return[s,W2[c.v]+' · '+c.why]})),조치:x.fix}))));
 }
 /* 폰 카드 보기에서 칸 이름을 보이게 */
