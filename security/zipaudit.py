@@ -45,7 +45,18 @@ OUT_RE = re.compile(r"https?://([a-zA-Z0-9.\-]+\.[a-zA-Z]{2,})")
 ROUTER_PREFIX = re.compile(r"^(\w+)\s*=\s*APIRouter\([^)]*prefix\s*=\s*['\"]([^'\"]+)", re.M)
 INCLUDE_PREFIX = re.compile(r"include_router\(\s*(\w+)\.\w+[^)]*prefix\s*=\s*['\"]([^'\"]+)")
 DEP_ALIAS = re.compile(r"^([A-Za-z_][\w, ]*?)\s*=\s*(.*\b(?:Depends|require\w*|auth\w*|login_required)\(.*)$", re.M)
-AUTH_HINT = re.compile(r"Depends\(\s*\w*(auth|user|login|admin|require)\w*|login_required|@Secured|@PreAuthorize|isAuthenticated|requireAuth", re.I)
+def global_auth(text: str) -> bool:
+    """파일 전체에 걸린 로그인 미들웨어인지. 미들웨어 본문 안에 401 · 로그인 이동이 있어야 인정 (CSRF · 헤더 미들웨어는 아님)."""
+    for m in GLOBAL_AUTH.finditer(text):
+        if m.group(1):
+            return True  # add_middleware(AuthX…)
+        body = re.split(r"\n(?=[@\w])", text[m.end():], maxsplit=2)  # [데코레이터 줄 나머지, def + 들여쓴 본문, 나머지]
+        if len(body) > 1 and re.search(r"\b401\b|Redirect\w*\([^)]*login", body[1], re.I):
+            return True
+    return False
+
+
+AUTH_HINT = re.compile(r"Depends\(\s*\w*(auth|user|login|admin|require)\w*|=\s*(?:\w+\.)?require\w*\(|login_required|@Secured|@PreAuthorize|isAuthenticated|requireAuth", re.I)
 
 
 def safe_extract(zpath: Path, dest: Path) -> int:
@@ -106,7 +117,7 @@ def extract_api(root: Path) -> tuple[list[dict], list[str], dict]:
         auth_rx = re.compile(AUTH_HINT.pattern + (r"|=\s*(" + "|".join(alias) + r")\b" if alias else ""), re.I)
         is_test = any(x.startswith("test") for x in PurePosixPath(rel).parts)
         # 파일 전체에 걸린 로그인 미들웨어(FastAPI middleware · Flask before_request) — PUBLIC* 목록에 든 경로만 예외
-        glob_auth = bool(GLOBAL_AUTH.search(text)) and bool(re.search(r"\b401\b|/login", text))
+        glob_auth = global_auth(text)
         public = [x for blk in PUBLIC_RX.findall(text) for x in re.findall(r"[\"']([^\"']+)[\"']", blk)]
         do_m = ""
         for i, l in enumerate(lines):
@@ -136,7 +147,10 @@ def extract_api(root: Path) -> tuple[list[dict], list[str], dict]:
                 else:
                     meths = [g[0].upper().replace("REQUEST", "ANY")]
                     path = g[1] or "/"
-                near = "\n".join(lines[max(0, i - 2): i + 4])
+                end = i + 4
+                if p.suffix == ".py":  # 인자가 여러 줄인 def 는 머리(…):) 끝까지 본다
+                    end = next((k + 1 for k in range(i + 1, min(len(lines), i + 12)) if lines[k].rstrip().endswith(":")), end)
+                near = "\n".join(lines[max(0, i - 2): max(i + 4, end)])
                 for mt in meths:
                     api.append({"method": mt.upper(), "path": path, "file": rel, "line": i + 1,
                                 "auth": "인증 흔적" if auth_rx.search(near) or (glob_auth and not any(path == x or (x.endswith("/") and path.startswith(x)) for x in public))

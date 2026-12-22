@@ -146,6 +146,22 @@ def test_global_login_middleware_counts_as_auth(tmp_path):
     assert api == {"/api/save": "인증 흔적", "/register": "확인 안 됨"}
 
 
+def test_non_login_middleware_is_not_auth(tmp_path):
+    (tmp_path / "app.py").write_text(  # CSRF · 헤더 미들웨어만 있고 /login 화면이 따로 있는 파일
+        '@app.middleware("http")\nasync def csrf(request, call_next):\n    return JSONResponse({}, status_code=403)\n\n'
+        '@app.get("/health")\ndef health(): pass\n\n@app.get("/partner/login")\ndef page(): pass\n', encoding="utf-8")
+    assert {a["auth"] for a in zipaudit.extract_api(tmp_path)[0]} == {"확인 안 됨"}
+
+
+def test_require_default_and_multiline_signature(tmp_path):
+    (tmp_path / "r.py").write_text(
+        '@router.get("/a/{x}")\nasync def a(x: int, user=auth.require("hall")):\n    pass\n\n'
+        '@router.get("/b")\nasync def b(\n    q: str = "",\n    page: int = 1,\n    size: int = 9,\n    user=require("admin"),\n):\n    pass\n\n'
+        '@router.get("/c")\nasync def c():\n    pass\n', encoding="utf-8")
+    api = {a["path"]: a["auth"] for a in zipaudit.extract_api(tmp_path)[0]}
+    assert api == {"/a/{x}": "인증 흔적", "/b": "인증 흔적", "/c": "확인 안 됨"}
+
+
 def test_http_server_routes_and_auth_gate(tmp_path):
     (tmp_path / "srv.py").write_text(
         "class H(BaseHTTPRequestHandler):\n    def do_POST(self):\n        path = self.path\n"
