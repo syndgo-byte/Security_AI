@@ -345,7 +345,7 @@ def pack(j: Job, offline: bool, reg: Path | None = None) -> dict:
     return r
 
 
-def render(result: dict) -> str:
+def render(result: dict | list) -> str:
     tpl = (Path(__file__).resolve().parent / "zipaudit_tpl.html").read_text(encoding="utf-8")
     data = json.dumps(result, ensure_ascii=False).replace("</", "<\\/")
     return tpl.replace("__DATA__", data)

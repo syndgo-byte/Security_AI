@@ -1,5 +1,5 @@
 # Security_AI
-마지막 업데이트: 2026-12-23 12:59 (Asia/Seoul)
+마지막 업데이트: 2026-12-23 13:17 (Asia/Seoul)
 AI 모델들로 CVE, 개인정보, 웹 등 취약점 수집 및 MCP 허브 연결 후 다른 서비스 전체 점검 및 딸깍 조치
 
 마지막 업데이트: 2026-12-19 22:00
@@ -119,7 +119,7 @@ Hub 는 연결된 서비스를 직접 진단한다. 이 모듈은 받은 소스 
 |---|---|---|
 | 인터넷 PC | `python scripts/make_bundle.py -o 반입폴더 --pack pack.zip` | 휠 · 업데이트 · `설치방법.txt` · `진단기.pyw` 묶음 (배치 파일은 반입 불가라 안 넣음) (폐쇄망 PC 에 파이썬 3.11+ 필요) |
 | 폐쇄망 PC | `python -m security gui` | 작은 창에서 폴더 · zip 고르기(+ 선택: 사설망 서비스 주소, GET 만) → 진단 시작 → `이름_진단서.html` · `.xlsx` 를 바탕화면에 만들고 브라우저로 연다. 진단서는 프로그램 하나에 탭 8개: 요약(단계별 결과) · API 계통(계통도 · 묶음 · 포트 · 프록시 설정) · API 목록(`API-001 이름` 명세 · 필터 · 코드 펼침) · 고칠 것 · 점검 내역(정적 · 동적) · 법령 · 부품(SBOM) · 사고 추적. 탭마다 '맞음 / 틀림 / 메모'(이 PC 브라우저에만 저장). 엑셀은 같은 내용을 시트로 (법령 · 부품(SBOM) 시트 포함) |
-| 어디서나 | `python -m security merge-reports --static -o 묶음.html a_진단서.html b_진단서.html` | 진단서 여러 개 → 통합 + 페이지별 한 파일 (카톡용) |
+| 어디서나 | `python -m security merge-reports --static -o 묶음.html a_진단서.html b_진단서.html` | 진단서 여러 개 → 한 파일 (위에서 대상 고르기). 진단기 창이 만드는 진단서도 같음: 스크립트가 안 도는 핸드폰 · 카톡에서도 보이는 판이 같은 파일에 들어 있음 (Edge 필요, 탭 · 대상은 링크로 넘김, 맞음/틀림 · 필터 · 사고 추적은 PC 에서) |
 | 폐쇄망 PC | `python -m security ai-gate open --url http://10.x.x.x:11434 --model 이름 --minutes 60` | 사내 AI 통로 열기. 사설망 IP 만, 시간 지나면 자동으로 닫힘. `close` · `status` |
 | 폐쇄망 PC | `python -m security audit-zip a.zip --offline --ai` | 통로가 열려 있으면 고칠 것마다 AI 의견을 붙임 (항목 이름 · 위치만 보냄, 코드 원문 안 보냄) |
 

@@ -55,3 +55,15 @@ def test_gui_run_one_program_report(tmp_path):
     assert "API-001" in t and '"sbom"' in t and '"groups"' in t
     wb = openpyxl.load_workbook(xlsx)
     assert {"법령", "부품(SBOM)"} <= set(wb.sheetnames)
+
+
+def test_static_page_no_script_tabs():
+    from security import static_export as se
+    dom = ('<div class="top"><div class="wrap"><span id="pick"></span><span class="fs"><button>가</button></span>'
+           '<nav class="tabs" id="tabs"><button type="button" role="tab" id="t-sum" aria-selected="true">요약</button>'
+           '<button type="button" role="tab" id="t-trace" aria-selected="false">사고 추적</button></nav></div></div>'
+           '<main class="wrap" id="rep"><section class="tab" id="p-sum"><button type="button" class="rx" data-go="api">②</button></section>'
+           '<section class="tab" id="p-trace" hidden>x</section></main>')
+    s = se._page(dom, 1, ["a", "b"])
+    assert '<a role="tab" href="#r1-p-sum">요약</a>' in s and 'href="#r1-p-api"' in s
+    assert "p-trace" not in s and "가</button>" not in s and 'href="#r0-p-sum"' in s  # 사고 추적 · 글자 버튼 빠짐, 대상 링크

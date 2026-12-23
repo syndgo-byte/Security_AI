@@ -11,7 +11,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import apireg, offline, report_xlsx as rx, zipaudit
+from . import apireg, offline, report_xlsx as rx, static_export, zipaudit
 from .ai import gate
 
 BG, PANEL, LINE, INK, MUTED = "#141517", "#1b1c20", "#2c2e34", "#d9dbe0", "#7d828d"
@@ -57,7 +57,12 @@ def run(src: Path, urls: list[str], passive: bool, say=print, out: Path | None =
                 say(f"사내 AI 실패, 규칙 판정만: {e}")
         base = (out or out_dir(Path(src))) / f"{Path(src).stem}_진단서"
         html, xlsx = base.with_suffix(".html"), base.with_suffix(".xlsx")
-        html.write_text(zipaudit.render(r), encoding="utf-8")
+        page = zipaudit.render(r)
+        try:  # 핸드폰 · 카톡처럼 스크립트가 안 도는 곳에서도 보이게 (Edge 필요)
+            page = static_export.embed(page, [r])
+        except Exception as e:
+            say(f"핸드폰용 판은 건너뜀: {e}")
+        html.write_text(page, encoding="utf-8")
         rx.write(j, xlsx, {}, r)
         return html, xlsx
     finally:
