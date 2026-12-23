@@ -34,7 +34,7 @@ tr:last-child td{border-bottom:0}tr.bad td:first-child{box-shadow:inset 3px 0 va
 code{font:13px var(--mono)}.muted{color:var(--sl);font-size:13px}td small{display:block;color:var(--sl);font-size:12.5px}
 .b{display:inline-block;font-size:12px;font-weight:600;border-radius:5px;padding:1px 7px;white-space:nowrap}
 .b-bad{background:#3a2221;color:var(--bad)}.b-mid{background:#352d1a;color:var(--mid)}.b-ok{background:#1f2a35;color:var(--acc)}.b-na,.b-{background:#24262b;color:var(--sl)}
-.m{font:600 12px var(--mono)}.m-GET{color:var(--acc)}.m-POST,.m-PUT,.m-PATCH{color:var(--mid)}.m-DELETE{color:var(--bad)}
+.m{font:600 12px var(--mono);white-space:nowrap}.m-GET{color:var(--acc)}.m-POST,.m-PUT,.m-PATCH{color:var(--mid)}.m-DELETE{color:var(--bad)}
 .id{font:600 12.5px var(--mono);color:var(--acc);white-space:nowrap}
 pre{margin:6px 0 0;padding:8px;background:#121315;border:1px solid var(--line);border-radius:6px;font:12px/1.45 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto}
 details.fold{background:var(--p);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:10px 0}details.fold>summary{cursor:pointer;color:var(--sl);font-size:13.5px}details.fold[open]>summary{margin-bottom:8px}
@@ -136,7 +136,7 @@ T.api=`<h2>API 목록 — 명세</h2><p class="lead">API 번호는 한 번 정�
 <h3>메서드 명세</h3>${tbl(['메서드','하는 일','API 수','로그인 확인 못 찾음','관리자용 · 내부용'],meth.map(([m,xs])=>`<tr><td><span class="m m-${m}">${m}</span></td><td>${MW[m]}</td><td>${xs.length}</td><td>${xs.filter(a=>a.no).length}</td><td>${xs.filter(a=>a.sc!=='일반').length}</td></tr>`))}`;
 let AF='전체',AQ='';
 const drawApi=()=>{const xs=ALL.map((a,i)=>[a,i]).filter(([a])=>(AF==='전체'||(AF==='공격 대상 후보'?a.cand:a.kind===AF))&&(!AQ||[a.id,a.name,a.path,a.file].join(' ').toLowerCase().includes(AQ)));
- const cs=ONE?9:10;document.getElementById('ab').innerHTML=xs.map(([a,i])=>`<tr class="${a.cand?'bad':''}"><td><span class="id">${e(a.id||'—')}</span></td><td>${e(a.name||'—')}</td>${sv(a.svc)}<td><span class="m m-${e(a.method)}">${e(a.method)}</span><small>${MW[a.method]||''}</small></td><td><code>${e(a.path)}</code><small>${e(a.kind)}</small></td><td>${a.gid?`<span class="id">${e(a.gid)}</span> <code>:${a.iport}</code>`:'—'}</td><td>${a.no?bd('mid','못 찾음'):bd('ok','있음')}</td><td>${dastB(a)}</td><td>${why(a)}</td><td><button type="button" class="rx" aria-expanded="false" aria-controls="ac${i}">${e(a.file)}:${a.line}</button></td></tr><tr id="ac${i}" hidden><td colspan="${cs+1}"><pre>${e(a.code)}</pre></td></tr>`).join('')||`<tr><td colspan="${cs+1}" class="muted">조건에 맞는 API 없음</td></tr>`};
+ const cs=ONE?9:10;document.getElementById('ab').innerHTML=xs.map(([a,i])=>`<tr class="${a.cand?'bad':''}"><td><span class="id">${e(a.id||'—')}</span></td><td>${e(a.name||'—')}</td>${sv(a.svc)}<td><span class="m m-${e(a.method)}">${e(a.method)}</span><small>${MW[a.method]||''}</small></td><td><code>${e(a.path)}</code><small>${e(a.kind)}</small></td><td style="white-space:nowrap">${a.gid?`<span class="id">${e(a.gid)}</span> <code>:${a.iport}</code>`:'—'}</td><td>${a.no?bd('mid','못 찾음'):bd('ok','있음')}</td><td>${dastB(a)}</td><td>${why(a)}</td><td><button type="button" class="rx" aria-expanded="false" aria-controls="ac${i}">${e(a.file)}:${a.line}</button></td></tr><tr id="ac${i}" hidden><td colspan="${cs+1}"><pre>${e(a.code)}</pre></td></tr>`).join('')||`<tr><td colspan="${cs+1}" class="muted">조건에 맞는 API 없음</td></tr>`};
 
 /* ── 고칠 것 ── */
 const SRC={SAST:'코드 점검',DAST:'실제 접속'};
