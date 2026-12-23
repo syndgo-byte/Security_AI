@@ -7,6 +7,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from .checklist import OPEN_WRITE
+
 DO = {"GET": "조회", "POST": "등록", "PUT": "수정", "PATCH": "수정", "DELETE": "삭제", "ANY": "전체"}
 WRITE = {"POST", "PUT", "PATCH", "DELETE", "ANY"}
 ADM = re.compile(r"admin|manage|licen|remediat|setting|config|polic|audit|deploy|backup|restore|migrat|kernel|release|role|perm|secret", re.I)
@@ -36,21 +38,21 @@ def ports(svc: dict) -> str:
 
 
 def api_rows(info: dict) -> list[list]:
-    """[서비스, 메서드, 하는 일, 주소, 로그인 확인, 공개 범위, 포트, 위치, 공격 대상 후보, API 번호, 묶음 · 내부 포트] (번호는 apireg.assign 뒤에만)"""
+    """[서비스, 메서드, 하는 일, 주소, 로그인 확인, 공개 범위, 포트, 위치, 공격 대상 후보, API 번호, 묶음 · 내부 포트, 이름] (번호는 apireg.assign 뒤에만)"""
     out = []
     for name, s in info.items():
         for a in s["api"]:
             noauth = a["auth"] != "인증 흔적"
-            cand = noauth and (a["method"] in WRITE or scope(a["path"]) != "일반")
+            cand = noauth and ((a["method"] in WRITE and not OPEN_WRITE.search(a["path"])) or scope(a["path"]) != "일반")
             out.append([name, a["method"], DO.get(a["method"], a["method"]), a["path"], "있음" if not noauth else "못 찾음",
                         scope(a["path"]), ports(s), f"{a['file']}:{a['line']}", "후보" if cand else "",
-                        a.get("id", ""), f"{a['gid']} {a['kind']} :{a['iport']}" if a.get("gid") else ""])
+                        a.get("id", ""), f"{a['gid']} {a['kind']} :{a['iport']}" if a.get("gid") else "", a.get("name", "")])
     return out
 
 
 def numbered(r: list) -> list:
     """표시용: API 번호를 맨 앞으로."""
-    return [r[9], *r[:9], r[10]]
+    return [r[9], r[11], *r[:9], r[10]]
 
 
 def method_rows(info: dict) -> list[list]:
@@ -92,7 +94,38 @@ def todo_rows(todo: list[dict]) -> list[list]:
     return out
 
 
-def write(job, out: Path, notes: dict[str, str]) -> Path:
+def sbom_rows(root: Path, fs: list[dict], offline: bool) -> list[list]:
+    """부품 목록(SBOM): [판정, 이름, 버전, 종류, 버전 고정, 알려진 취약점, 조치, 위치]. 알려진 취약점은 정적 분석(deps)의 결과를 붙인다."""
+    from . import offline as off
+    from .scanners import deps
+    vul = {(f.get("file"), f.get("line")): f for f in fs if str(f.get("rule", "")).startswith("DEPS-CVE")}
+    out = []
+    for d in deps.collect(root):
+        f = vul.get((d.file, d.line))
+        fixed = "고정 (==)" if d.pinned else ">= 하한" if d.floor else "안 고정"
+        known = not offline or bool(off.osv_index(d.ecosystem))
+        if f:
+            v, cve = ("위험" if f.get("severity") in ("critical", "high") else "확인 필요"), f.get("detail", "")[:240]
+        elif not d.version or not (d.pinned or d.floor):
+            v, cve = "확인 필요", "버전이 안 정해져 있어 조회 못 함"
+        else:
+            v, cve = "", "없음" if known else "조회 안 함 (폐쇄망 · 취약점 목록 없음)"
+        out.append([v, d.name, d.version or "", d.ecosystem, fixed, cve, ((f or {}).get("fix") or {}).get("description", ""), f"{d.file}:{d.line}"])
+    return sorted(out, key=lambda r: ({"위험": 0, "확인 필요": 1}.get(r[0], 2), r[1].lower()))
+
+
+def law_rows(diag: list[dict], i: int = 0) -> list[list]:
+    """[판정, 실제 접속 판정, 법, 조항, 제목, 찾은 것, 근거] — i 번째 서비스 칸. 발견 없음은 '지켰다'는 뜻이 아님."""
+    lv = {**V, "ok": "발견 없음", "na": "직접 확인"}
+    out = []
+    for row in diag:
+        c = row["cells"][i]
+        out.append([lv[c[0]], lv[c[3]] if len(c) > 3 else "", row["law"], row["article"], row["title"], c[1], row["basis"]])
+    order = {"위험": 0, "확인 필요": 1, "직접 확인": 2}
+    return sorted(out, key=lambda r: min(order.get(r[0], 3), order.get(r[1], 3)))
+
+
+def write(job, out: Path, notes: dict[str, str], res: dict | None = None) -> Path:
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
 
@@ -145,8 +178,8 @@ def write(job, out: Path, notes: dict[str, str]) -> Path:
             c.alignment = Alignment(wrap_text=True, vertical="top")
 
     sheet("수정할 것", ["번호", "판정", "서비스", "분석", "항목", "위치", "무엇이 문제", "왜 위험", "고치는 법"], todo_rows(todo), [6, 10, 12, 6, 24, 34, 50, 40, 50], 1)
-    sheet("API 명세", ["API 번호", "서비스", "메서드", "하는 일", "주소", "로그인 확인", "공개 범위(추정)", "포트", "코드 위치", "공격 대상 후보", "묶음 · 내부 포트"],
-          [numbered(r) for r in api_rows(info)], [10, 12, 8, 8, 40, 11, 13, 14, 36, 12, 16], 9)
+    sheet("API 명세", ["API 번호", "이름", "서비스", "메서드", "하는 일", "주소", "로그인 확인", "공개 범위(추정)", "포트", "코드 위치", "공격 대상 후보", "묶음 · 내부 포트"],
+          [numbered(x) for x in api_rows(info)], [10, 22, 12, 8, 8, 40, 11, 13, 14, 36, 12, 16], 10)
     sheet("메서드 명세", ["서비스", "메서드", "하는 일", "기능 수", "로그인 확인 못 찾음", "관리자·내부용"], method_rows(info), [12, 9, 9, 9, 18, 14])
     sheet("포트 명세", ["서비스", "포트", "모든 주소에서 접속 가능", "코드 위치", "코드 원문"], port_rows(info), [12, 8, 20, 36, 70])
     sheet("시스템 구조", ["서비스", "폴더", "언어(파일 수)", "기능 묶음(개수)", "포트", "저장소", "밖으로 나가는 주소"], struct_rows(info), [12, 20, 26, 50, 14, 24, 36])
@@ -159,6 +192,12 @@ def write(job, out: Path, notes: dict[str, str]) -> Path:
           [[n, d["url"], it["name"], V.get(it["v"], it["v"]), it.get("why", ""), "\n".join(f"{e['req']} → {e.get('status', '')} {e.get('why', '')}" for e in it.get("evs", [])[:5])]
            for n, d in job.dper.items() for it in d.get("items", [])] + [[n, d["url"], "연결", "실패", d["error"], ""] for n, d in job.dper.items() if d.get("error")],
           [12, 26, 28, 10, 50, 70], 3)
+    if res:  # 진단서(zipaudit.pack) 데이터가 있으면 법령 · 부품 시트도
+        sheet("법령", ["코드 판정", "실제 접속 판정", "법", "조항", "제목", "찾은 것", "근거"],
+              [[n, *x] for i, n in enumerate(res["services"]) for x in law_rows(res["diag"], i)] if len(res["services"]) > 1 else law_rows(res["diag"]),
+              ([12] if len(res["services"]) > 1 else []) + [12, 12, 18, 14, 30, 50, 40], 1 if len(res["services"]) > 1 else 0)
+        sheet("부품(SBOM)", ["서비스", "판정", "이름", "버전", "종류", "버전 고정", "알려진 취약점", "조치", "위치"],
+              [[n, *x] for n, xs in res["sbom"].items() for x in xs], [12, 10, 24, 12, 8, 10, 60, 40, 30], 1)
     out = Path(out)
     wb.save(out)
     return out

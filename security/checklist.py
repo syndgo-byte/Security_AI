@@ -4,8 +4,12 @@
 """
 from __future__ import annotations
 
+import re
+
 SEV = {"critical": 3, "high": 3, "medium": 2, "low": 1}
 WRITE = ("POST", "PUT", "PATCH", "DELETE")
+# 원래 로그인 전에 부르는 쓰기 (로그인 · 가입 · 비밀번호 재설정) — '로그인 없는 쓰기' 에서 뺀다
+OPEN_WRITE = re.compile(r"(?i)/(log-?in|log-?out|sign-?in|sign-?up|register|token|password/(reset|forgot))\b")
 
 # (분류, 항목, 점검 내용, 점검 방법, 규칙, 필요한 언어, 조치)
 SAST = [
@@ -158,7 +162,7 @@ def sast_items(per: dict[str, list[dict]], info: dict[str, dict]) -> list[dict]:
                     or (name == "기타 (도구 발견)" and f.get("tool") and f.get("cwe") not in _MAPPED)]
             if "@WRITE-NOAUTH" in rules:
                 for a in info[svc]["api"]:
-                    if a["method"] in WRITE and a["auth"] != "인증 흔적":
+                    if a["method"] in WRITE and a["auth"] != "인증 흔적" and not OPEN_WRITE.search(a["path"]):
                         hits.append({"rule": "WRITE-NOAUTH", "severity": "medium", "title": "인증 흔적 없는 쓰기 API",
                                      "file": a["file"], "line": a["line"], "detail": f"{a['method']} {a['path']}", "code": a.get("code", "")})
                 scope += f" · 쓰기 API {sum(a['method'] in WRITE for a in info[svc]['api'])}개"
@@ -260,7 +264,7 @@ def todo(sast: list[dict], dper: dict[str, dict], services: list[str]) -> list[d
             if c["v"] not in ("bad", "mid"):
                 continue
             locs = [{"where": f"{h['file']}:{h['line']}" if h.get("line") else h.get("file", ""), "what": h["title"] + (f" — {h['detail']}" if h.get("detail") else ""),
-                     "code": h.get("code") or h.get("evidence", ""),
+                     "code": h.get("code") or h.get("evidence", ""), "tool": h.get("tool", ""),
                      "fix": (h.get("fix") or {}).get("description", "") if not str((h.get("fix") or {}).get("description", "")).startswith("수동 조치: 진단서") else ""}
                     for h in c["hits"]]
             out.append({"src": "SAST", "v": c["v"], "svc": svc, "cat": x["cat"], "name": x["name"], "why": c["why"], "locs": locs, "more": c["more"]})

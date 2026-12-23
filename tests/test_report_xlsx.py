@@ -37,3 +37,21 @@ def test_write_sheets(tmp_path):
     assert wb.sheetnames == ["요약", "수정할 것", "API 명세", "메서드 명세", "포트 명세", "시스템 구조", "정적 분석 세부", "동적 분석 세부"]
     assert wb["API 명세"].max_row == 3
     assert any(c.value == "맞음" for row in wb["요약"].iter_rows() for c in row)
+
+
+def test_names_open_write_sbom(tmp_path):
+    from security.checklist import OPEN_WRITE
+    assert zipaudit.api_name(['@app.get("/a")', "def a():", '    """목록 조회."""'], 0, 2) == "목록 조회"
+    assert zipaudit.api_name(['@app.get("/a")', "def list_a():", "    return 1"], 0, 2) == "list_a"
+    assert OPEN_WRITE.search("/partner/login") and OPEN_WRITE.search("/auth/password/reset") and not OPEN_WRITE.search("/admin/users")
+    d = _src(tmp_path)
+    assert rx.sbom_rows(d, [], True)[0][:2] == ["확인 필요", "fastapi"]  # 버전 없는 부품
+
+
+def test_gui_run_one_program_report(tmp_path):
+    from security import gui
+    html, xlsx = gui.run(_src(tmp_path), [], True, say=lambda *_: None, out=tmp_path, reg=tmp_path / "reg.json")
+    t = html.read_text(encoding="utf-8")
+    assert "API-001" in t and '"sbom"' in t and '"groups"' in t
+    wb = openpyxl.load_workbook(xlsx)
+    assert {"법령", "부품(SBOM)"} <= set(wb.sheetnames)

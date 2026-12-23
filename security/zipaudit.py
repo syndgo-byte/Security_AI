@@ -18,7 +18,7 @@ import zipfile
 from collections import Counter
 from pathlib import Path, PurePosixPath
 
-from . import inventory, checklist, dast, engine, ossscan
+from . import apireg, inventory, checklist, dast, engine, ossscan, proxyconf, report_xlsx
 from .walk import iter_files
 
 MAX_TOTAL = 500 * 1024 * 1024  # 압축 해제 총량 (압축 폭탄 방지)
@@ -44,6 +44,7 @@ ROUTE_RES = [
 OUT_RE = re.compile(r"https?://([a-zA-Z0-9.\-]+\.[a-zA-Z]{2,})")
 ROUTER_PREFIX = re.compile(r"^(\w+)\s*=\s*APIRouter\([^)]*prefix\s*=\s*['\"]([^'\"]+)", re.M)
 INCLUDE_PREFIX = re.compile(r"include_router\(\s*(\w+)\.\w+[^)]*prefix\s*=\s*['\"]([^'\"]+)")
+DEF_RX = re.compile(r"\b(?:def|function)\s+(\w+)")
 DEP_ALIAS = re.compile(r"^([A-Za-z_][\w, ]*?)\s*=\s*(.*\b(?:Depends|require\w*|auth\w*|login_required)\(.*)$", re.M)
 def global_auth(text: str) -> bool:
     """파일 전체에 걸린 로그인 미들웨어인지. 미들웨어 본문 안에 401 · 로그인 이동이 있어야 인정 (CSRF · 헤더 미들웨어는 아님)."""
@@ -101,6 +102,17 @@ def find_services(root: Path, top: str = "") -> dict[str, Path]:
     return out
 
 
+def api_name(lines: list[str], i: int, end: int) -> str:
+    """API 이름: 함수 설명(docstring) 첫 줄, 없으면 함수 이름."""
+    for k in range(i, min(len(lines), end + 1)):
+        if m := DEF_RX.search(lines[k]):
+            doc = lines[end].strip() if end < len(lines) else ""
+            if doc[:3] in ('"""', "'''") and doc.strip("\"' ."):
+                return doc.strip("\"' ").rstrip(".")[:40]
+            return m.group(1)
+    return ""
+
+
 def extract_api(root: Path) -> tuple[list[dict], list[str], dict]:
     api, hosts, langs = [], Counter(), Counter()
     # shortcut: include_router 접두사는 모듈 파일 이름으로만 맞춘다, 같은 이름 모듈이 여러 개면 틀릴 수 있음
@@ -151,8 +163,9 @@ def extract_api(root: Path) -> tuple[list[dict], list[str], dict]:
                 if p.suffix == ".py":  # 인자가 여러 줄인 def 는 머리(…):) 끝까지 본다
                     end = next((k + 1 for k in range(i + 1, min(len(lines), i + 12)) if lines[k].rstrip().endswith(":")), end)
                 near = "\n".join(lines[max(0, i - 2): max(i + 4, end)])
+                name = api_name(lines, i, end)
                 for mt in meths:
-                    api.append({"method": mt.upper(), "path": path, "file": rel, "line": i + 1,
+                    api.append({"method": mt.upper(), "path": path, "file": rel, "line": i + 1, "name": name,
                                 "auth": "인증 흔적" if auth_rx.search(near) or (glob_auth and not any(path == x or (x.endswith("/") and path.startswith(x)) for x in public))
                                 else "확인 안 됨"})
                 break
@@ -300,18 +313,36 @@ class Job:
             shutil.rmtree(self.tmp, ignore_errors=True)
 
 
-def audit(zpath: Path, offline: bool = False, urls: list[str] | None = None, passive: bool = False) -> dict:
+def audit(zpath: Path, offline: bool = False, urls: list[str] | None = None, passive: bool = False, reg: Path | None = None) -> dict:
+    """reg 를 주면 API 번호표(apireg)에 번호를 매기고 저장한다 (진단기 창 · 명령줄). 테스트는 임시 경로."""
     j = Job(zpath)
     try:
         j.structure()
         j.static(offline)
         j.dynamic(map_urls(urls, list(j.svcs)), passive)
-        clauses, laws = load_clauses()
-        return {"zip": Path(zpath).name, "files": j.files, "offline": offline, "services": j.info, "findings": j.per,
-                "dast": j.dper, "sast": j.sast, "todo": j.todo(), "diag": judge(clauses, laws, j.per, j.dper),
-                "when": datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).strftime("%Y-%m-%d %H:%M")}
+        return pack(j, offline, reg)
     finally:
         j.close()
+
+
+def pack(j: Job, offline: bool, reg: Path | None = None) -> dict:
+    """진단서 한 장에 들어갈 데이터. 압축을 풀어 둔 폴더가 남아 있을 때 부를 것 (부품 목록을 다시 읽음)."""
+    clauses, laws = load_clauses()
+    r = {"zip": j.src.name, "files": j.files, "offline": offline, "services": j.info, "findings": j.per,
+         "dast": j.dper, "sast": j.sast, "todo": j.todo(), "diag": judge(clauses, laws, j.per, j.dper),
+         "sbom": {n: report_xlsx.sbom_rows(root, j.per.get(n, []), offline) for n, root in j.svcs.items()},
+         "groups": [], "proxy": {}, "reg": {},
+         "when": datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).strftime("%Y-%m-%d %H:%M")}
+    if reg:
+        full = apireg.assign(j.info, reg)
+        r["groups"] = [g for g in full["groups"].values() if g["svc"] in j.info]
+        r["reg"] = {k: e for k, e in full["apis"].items() if e["svc"] in j.info}
+        for n, s in j.info.items():
+            try:
+                r["proxy"][n] = proxyconf.nginx(full, n, s["ports"][0]["port"] if s["ports"] else 8000)
+            except ValueError:
+                pass  # API 가 없는 서비스
+    return r
 
 
 def render(result: dict) -> str:
@@ -351,7 +382,7 @@ def main(zip_path: str, out: str | None, offline: bool, urls: list[str] | None =
         print(f"zip 파일이 아님: {z}", file=sys.stderr)
         return 2
     try:
-        r = audit(z, offline, urls, passive)
+        r = audit(z, offline, urls, passive, apireg.REG)
     except ValueError as e:
         print(str(e), file=sys.stderr)
         return 2

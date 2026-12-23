@@ -2,160 +2,218 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>소스 코드 보안 진단서</title>
 <style>
-:root{color-scheme:dark;--bg:#141517;--p:#1b1c20;--p2:#22242a;--line:#2c2e34;--ink:#d9dbe0;--sl:#7d828d;--acc:#7aa2c7;--ok:#6fbf8e;--mid:#d6a95a;--bad:#d06a6a;--out:#c9b458;--mono:ui-monospace,"Cascadia Mono",Consolas,monospace}
-*{box-sizing:border-box;min-width:0}
+:root{color-scheme:dark;--bg:#141517;--p:#1b1c20;--p2:#22242a;--line:#2c2e34;--ink:#d9dbe0;--sl:#7d828d;--acc:#7aa2c7;--mid:#d9b45a;--bad:#e07a72;--mono:ui-monospace,"Cascadia Mono",Consolas,monospace}
+*{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif}
-.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
-header{padding:28px 0 8px}h1{margin:0;font-size:26px}h2{margin:0 0 12px;font-size:19px}
-.meta{color:var(--sl);font-size:13px;margin-top:4px}
-section{padding:22px 0}
-.kpi{display:flex;flex-wrap:wrap;gap:10px}.kpi div{background:var(--p);border:1px solid var(--line);border-radius:8px;padding:10px 14px}
-.kpi b{display:block;font-size:20px}.kpi span{font-size:12px;color:var(--sl)}
-.box{background:var(--p);border:1px solid var(--line);border-radius:10px;overflow-x:auto}
-#map{display:block;width:100%;height:auto}
-.ctl{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
-.ctl button{min-height:34px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--p);color:var(--ink);cursor:pointer;font:inherit;font-size:14px}
-.ctl button[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
-.ctl input{min-height:34px;flex:1 1 220px;max-width:360px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--p);color:var(--ink);font:inherit}
-table{border-collapse:collapse;width:100%;table-layout:fixed}
-th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
-thead th{font-size:12px;color:var(--sl);font-weight:600;background:var(--p2)}
-code{font:13px var(--mono)}.muted{color:var(--sl);font-size:13px}
-.m{font:600 12px var(--mono)}.m-GET{color:var(--ok)}.m-POST,.m-PUT,.m-PATCH{color:var(--mid)}.m-DELETE{color:var(--bad)}
-.b{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:5px;margin-bottom:3px}
-.b-ok{background:#1d2e24;color:var(--ok)}.b-mid{background:#332a1a;color:var(--mid)}.b-bad{background:#3a2020;color:var(--bad)}.b-na{background:#24262b;color:var(--sl)}
-td small{display:block;color:var(--sl);font-size:12.5px;line-height:1.4}
-tr.ar td{background:#18191c;color:var(--acc);font-size:12px;font-weight:600;padding:7px 12px}
-button.rx{all:unset;cursor:pointer;display:block}button.rx::before{content:"▸ ";color:var(--sl)}button.rx[aria-expanded=true]::before{content:"▾ "}
-button.rx:focus-visible,.ctl button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-tr.dt>td{background:#17181b;padding:12px 14px}
-.dg{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px}
-.dc{border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--p)}.dc h4{margin:0 0 6px;font-size:13px}
-.ev{font-size:12.5px;color:var(--sl);margin-top:8px}.ev b{color:var(--ink);font:600 12px var(--mono)}
-pre{margin:4px 0 0;padding:8px;background:#121315;border:1px solid var(--line);border-radius:6px;font:12px/1.45 var(--mono);color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
-.src{font:600 11px var(--mono);color:var(--sl);margin-right:4px}.diff{display:inline-block;font-size:11.5px;font-weight:600;color:var(--bad);border:1px solid var(--bad);border-radius:5px;padding:0 6px;margin-left:4px}
-.dv-열림{color:var(--mid)}.dv-bad{color:var(--bad)}.dv-차단,.dv-로그인{color:var(--ok)}
-nav.toc{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}nav.toc a{font-size:13px;color:var(--acc);text-decoration:none;border:1px solid var(--line);border-radius:6px;padding:3px 10px}
-.kv{display:grid;grid-template-columns:96px 1fr;gap:4px 12px;font-size:13px;margin-bottom:10px}.kv b{color:var(--sl);font-weight:600}
-table.rq{table-layout:fixed;font-size:12px;margin-top:6px}table.rq td,table.rq th{padding:5px 8px}table.rq code{font-size:12px}
-.atk{display:inline-block;font-size:11px;color:var(--mid);border:1px solid #4a3d22;border-radius:5px;padding:0 6px;margin-left:6px}
-h3.sub{font-size:13px;color:var(--sl);margin:14px 0 8px;font-weight:600}
-.rule{font-size:12.5px;color:var(--sl);margin:0 0 10px}.rule .b{margin:0 4px 0 10px}.rule .b:first-child{margin-left:0}
-.td{border:1px solid var(--line);border-left:4px solid var(--mid);border-radius:10px;background:var(--p);padding:14px 16px;margin-bottom:12px}.td.v-bad{border-left-color:var(--bad)}
-.td h3{margin:0 0 4px;font-size:16px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.td h3 .b{margin:0}
-.tag{font:600 11px var(--mono);color:var(--acc);border:1px solid var(--line);border-radius:5px;padding:1px 6px}
-.td .kv{grid-template-columns:110px 1fr;margin:10px 0 0}.td .kv>b{padding-top:1px}
-.loc{margin-bottom:8px}.loc code{color:var(--ink)}.loc .fx{color:var(--acc);font-size:12.5px}
-.ex{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}@media(max-width:760px){.ex{grid-template-columns:1fr}}
-.bs{display:inline-block;font-size:11.5px;font-weight:600;border-radius:5px;padding:1px 7px;border:1px solid var(--line)}.bs-guard{color:var(--ok);border-color:#2f4a3a}.bs-req{color:var(--acc);border-color:#2f3e4f}.bs-absent{color:var(--sl)}
-.ex div>span{font-size:11.5px;font-weight:600}.ex .bf{color:var(--bad)}.ex .af{color:var(--ok)}
+.wrap{max-width:1360px;margin:0 auto;padding:0 20px}
 .top{position:sticky;top:0;z-index:5;background:var(--p);border-bottom:1px solid var(--line)}
-.top .wrap{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-top:8px;padding-bottom:8px}
-.top button{min-height:40px;min-width:44px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:none;color:var(--sl);font:inherit;font-size:14px;cursor:pointer}
-.top button[aria-pressed=true]{color:var(--ink);border-color:var(--acc);background:#7aa2c71a}.top .fs{margin-left:auto;display:flex;gap:6px}
-body{-webkit-text-size-adjust:100%;text-size-adjust:100%}[hidden]{display:none!important}
-#map .e{transition:opacity .15s}#map.f .e{opacity:.12}#map.f .e.hl{opacity:1;stroke-width:2.4}#map .nd:hover rect{fill:#22242a}
-.wrap{max-width:1480px}.kpi{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
-@media(min-width:1100px){#todo{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}#todo .td{margin:0}}
-.guide{background:var(--p);border:1px solid var(--line);border-radius:10px;padding:12px 16px;font-size:14px}.guide p{margin:6px 0}.guide>b{color:var(--acc)}
-/* 폰: 표를 카드로 쌓고 글자를 키움 — 칸이 잘리지 않고, 확대해도 가로로 밀리지 않게 */
-@media(max-width:700px){
- body{font-size:16px}.wrap{padding:0 12px}h1{font-size:22px}h2{font-size:18px}
- td small,.muted,.rule,.ev,.meta,thead th,nav.toc a,.kv{font-size:14px}.b,.bs,.tag,.src,.atk,.diff{font-size:13px}code,pre{font-size:13.5px}
- .box{overflow:visible;background:none;border:0}
- table,tbody,tr,td{display:block;width:100%}thead,colgroup{display:none}
- tbody>tr:not(.ar):not(.dt){background:var(--p);border:1px solid var(--line);border-radius:10px;margin-bottom:8px}
- tr.ar td{border-radius:8px;margin:14px 0 6px}tr.dt>td{border-radius:10px;margin:-4px 0 10px}
- td{border:0;padding:8px 12px}td[data-l]::before{content:attr(data-l);display:block;font-size:13px;color:var(--sl);margin-bottom:2px}
- button.rx{padding:4px 0;font-weight:600}.kv,.td .kv{grid-template-columns:1fr}.kv>b{margin-top:6px}
- .dg{grid-template-columns:1fr}#map{min-width:980px}#s-map .box{overflow-x:auto;border:1px solid var(--line);background:var(--p)}
-}
-.gh{font-size:15px;margin:20px 0 8px}.gd{border:1px solid var(--line);border-radius:8px;margin:6px 0;padding:9px 12px}.gd.bad{border-left:4px solid var(--bad)}.gd.mid{border-left:4px solid var(--mid)}.gd summary{cursor:pointer;line-height:1.6}.gd[open] summary{margin-bottom:8px}.gt{width:100%}.gt tr.w td{color:var(--bad)}
+.top .wrap{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding-top:10px;padding-bottom:0}
+.top h1{font-size:16px;margin:0}.top .who{color:var(--sl);font-size:13px}.top select{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;min-height:30px}
+.top .fs{margin-left:auto;display:flex;gap:6px}
+nav.tabs{display:flex;gap:2px;flex-wrap:wrap;width:100%;margin-top:6px}
+nav.tabs button{all:unset;cursor:pointer;padding:10px 16px;color:var(--sl);border-bottom:2px solid transparent;font-size:14.5px}
+nav.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc)}
+nav.tabs button:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+nav.tabs .n{font:600 11.5px var(--mono);margin-left:6px;padding:1px 6px;border-radius:9px;background:var(--line);color:var(--ink)}nav.tabs .n.bad{background:#4a2624;color:var(--bad)}
+.btn{min-height:34px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--p);color:var(--ink);cursor:pointer;font:inherit;font-size:14px}
+.btn[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
+section.tab{padding:22px 0 60px}section.tab[hidden]{display:none}
+h2{font-size:19px;margin:0 0 4px}h3{font-size:15px;margin:26px 0 8px}.lead{color:var(--sl);font-size:13.5px;margin:0 0 14px}
+.ck{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--p);border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:0 0 16px;font-size:13.5px}
+.ck b{color:var(--sl);font-weight:600}.ck input{flex:1 1 240px;min-height:32px;padding:0 10px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit}
+.ck .btn[data-v=ok][aria-pressed=true]{border-color:var(--acc);color:var(--acc)}.ck .btn[data-v=no][aria-pressed=true]{border-color:var(--bad);color:var(--bad)}
+.kpi{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:18px}.kpi div{background:var(--p);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.kpi b{display:block;font-size:22px}.kpi span{font-size:12.5px;color:var(--sl)}.kpi .bad b{color:var(--bad)}.kpi .mid b{color:var(--mid)}
+.box{background:var(--p);border:1px solid var(--line);border-radius:10px;overflow-x:auto}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere;font-size:14px}
+thead th{font-size:12.5px;color:var(--sl);font-weight:600;background:var(--p2);position:sticky;top:0}
+tr:last-child td{border-bottom:0}tr.bad td:first-child{box-shadow:inset 3px 0 var(--bad)}tr.mid td:first-child{box-shadow:inset 3px 0 var(--mid)}
+code{font:13px var(--mono)}.muted{color:var(--sl);font-size:13px}td small{display:block;color:var(--sl);font-size:12.5px}
+.b{display:inline-block;font-size:12px;font-weight:600;border-radius:5px;padding:1px 7px;white-space:nowrap}
+.b-bad{background:#3a2221;color:var(--bad)}.b-mid{background:#352d1a;color:var(--mid)}.b-ok{background:#1f2a35;color:var(--acc)}.b-na,.b-{background:#24262b;color:var(--sl)}
+.m{font:600 12px var(--mono)}.m-GET{color:var(--acc)}.m-POST,.m-PUT,.m-PATCH{color:var(--mid)}.m-DELETE{color:var(--bad)}
+.id{font:600 12.5px var(--mono);color:var(--acc);white-space:nowrap}
+pre{margin:6px 0 0;padding:8px;background:#121315;border:1px solid var(--line);border-radius:6px;font:12px/1.45 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto}
+details.fold{background:var(--p);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:10px 0}details.fold>summary{cursor:pointer;color:var(--sl);font-size:13.5px}details.fold[open]>summary{margin-bottom:8px}
+.ctl{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.ctl input{min-height:34px;flex:1 1 240px;max-width:380px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--p);color:var(--ink);font:inherit}
+button.rx{all:unset;cursor:pointer;white-space:nowrap}button.rx::before{content:"▸ ";color:var(--sl)}button.rx[aria-expanded=true]::before{content:"▾ "}
+.card{border:1px solid var(--line);border-left:4px solid var(--mid);border-radius:10px;background:var(--p);padding:14px 16px;margin-bottom:12px}.card.bad{border-left-color:var(--bad)}
+.card h4{margin:0 0 6px;font-size:15px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.tag{font:600 11px var(--mono);color:var(--acc);border:1px solid var(--line);border-radius:5px;padding:1px 6px}
+.kv{display:grid;grid-template-columns:100px 1fr;gap:6px 12px;font-size:13.5px;margin-top:10px}.kv>b{color:var(--sl);font-weight:600}
+.loc{margin-bottom:8px}.ex{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}.ex span{font-size:11.5px;font-weight:600}.ex .bf{color:var(--bad)}.ex .af{color:var(--acc)}
+.warn{border:1px solid #4a2624;border-left:4px solid var(--bad);border-radius:10px;background:var(--p);padding:12px 16px;margin:14px 0}
+#svgmap{min-width:1000px;display:block}#svgmap .nd{cursor:default}#svgmap.f .e{stroke-opacity:.15}#svgmap.f .e.hl{stroke-opacity:1;stroke-width:2.2}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--sl);margin:0 0 12px}
+@media (max-width:760px){.kv{grid-template-columns:1fr}.ex{grid-template-columns:1fr}nav.tabs button{padding:8px 10px}}
 </style>
 </head>
 <body>
-<div class="top"><div class="wrap"><span id="tabs" role="group" aria-label="서비스 진단서"></span><span class="fs" role="group" aria-label="글자 크기"><button type="button" id="fm" aria-label="글자 작게">가−</button><button type="button" id="fp" aria-label="글자 크게">가+</button></span></div></div>
-<div id="rep">
-<header><div class="wrap"><h1>소스 코드 보안 진단서</h1><div class="meta" id="meta"></div>
-<nav class="toc"><a href="#s-map">구성도</a><a href="#s-todo">고칠 것</a><a href="#s-ok">문제없는 이유</a><a href="#s-api">기능 주소(API) 목록</a><a href="#s-sast">1. 코드 점검</a><a href="#s-dast">2. 실제 접속 점검</a><a href="#s-law">3. 법 기준</a></nav></div></header>
-<section><div class="wrap"><div class="kpi" id="kpi"></div></div></section>
-<section><div class="wrap"><div class="guide"><b>읽는 법</b>
-<p><span class="b b-bad">위험</span> 바로 고칠 것 · <span class="b b-mid">확인 필요</span> 일부러 그렇게 만든 거면 괜찮지만 한 번 볼 것 · <span class="b b-ok">문제없음</span> 점검한 범위 안에서 문제를 못 찾음 · <span class="b b-na">판단 못 함</span> 코드만으론 알 수 없어 사람이 확인</p>
-<p><b>코드 점검</b> 프로그램 소스를 읽어서 위험한 작성 방식을 찾음 (프로그램을 실행하지 않음) · <b>실제 접속 점검</b> 켜져 있는 서비스에 직접 접속해서 막혀 있는지 봄 (읽기 요청만 보냄)</p>
-<p><b>API(기능 주소)</b> 화면 뒤에서 데이터를 주고받는 주소 · <b>포트</b> 서비스가 접속을 받는 문 번호 · <b>로그인 확인 없음</b> 그 기능 근처 코드에서 로그인 검사를 못 찾음 (앞단에서 한꺼번에 막고 있으면 실제로는 안전할 수 있음)</p></div></div></section>
-<section id="s-map"><div class="wrap"><h2>서비스 구성도 — 접속이 어디로 들어와 어디로 이어지나</h2><p class="rule">왼쪽에서 오른쪽으로 읽습니다. 바깥 사용자 → 접속 문(포트) → 프로그램(서비스) → 기능 주소(API) → 데이터 저장소 · 바깥 연결. 빨간 선은 로그인 확인 없이 데이터를 바꿀 수 있어 보이는 곳입니다.</p><div class="box"><svg id="map" role="img" aria-label="서비스 계통도"></svg></div><div id="grps"></div></div></section>
-<section id="s-todo"><div class="wrap"><h2>고칠 것 — 무엇이 문제이고 어떻게 고치나</h2><p class="rule" id="todo-note"></p><div id="todo"></div></div></section>
-<section id="s-ok"><div class="wrap"><h2>문제없다고 본 이유</h2><p class="rule" id="ok-note"></p>
-<div class="box"><table id="okt"><colgroup><col style="width:24%"><col style="width:8%"><col style="width:12%"><col style="width:14%"><col></colgroup><thead><tr><th>항목</th><th>구분</th><th>서비스</th><th>근거</th><th>이렇게 본 이유</th></tr></thead><tbody></tbody></table></div></div></section>
-<section id="s-api"><div class="wrap"><h2>기능 주소(API) 목록</h2><div class="ctl" id="sf"></div>
-<div class="box"><table id="api"><colgroup></colgroup><thead></thead><tbody></tbody></table></div></div></section>
-<section id="s-sast"><div class="wrap"><h2>1. 코드 점검 — 소스 코드를 읽어서 찾은 것</h2>
-<p class="rule">기준: KISA 소프트웨어 보안약점 진단가이드 분류 · 코드는 실행하지 않음<span class="b b-bad">위험</span>심각 · 높음 발견<span class="b b-mid">확인 필요</span>중간 · 낮음 발견<span class="b b-ok">문제없음</span>점검 범위에서 발견 없음<span class="b b-na">판단 못 함</span>점검할 파일 · 대상 없음 — 항목을 누르면 점검 방법 · 범위 · 발견 코드</p>
-<div class="box"><table id="sast"><thead></thead><tbody></tbody></table></div></div></section>
-<section id="s-dast"><div class="wrap"><h2>2. 실제 접속 점검 — 켜져 있는 서비스에 직접 접속해 본 결과</h2>
-<p class="rule" id="dast-note"></p>
-<div class="box"><table id="dast"><thead></thead><tbody></tbody></table></div></div></section>
-<section id="s-law"><div class="wrap"><h2>3. 법 기준으로 다시 보기 — 조항마다 지켰는지</h2>
-<p class="rule"><span class="b b-bad">위험</span>심각 · 높음 발견<span class="b b-mid">확인 필요</span>중간 · 낮음 발견<span class="b b-ok">발견 없음</span>연결된 자동 규칙이 아무것도 못 찾음 — 조항을 지켰다는 확인이 아님, 보관 기간 · 절차 · 문서는 사람이 확인<span class="b b-na">직접 확인</span>자동 판정 규칙 없음<span id="lgd"></span> — 조항을 누르면 근거</p>
-<div class="box"><table id="diag"><thead></thead><tbody></tbody></table></div></div></section>
-</div>
+<div class="top"><div class="wrap"><h1>소스 코드 보안 진단서</h1><span class="who" id="who"></span><span id="pick"></span>
+<span class="fs"><button type="button" class="btn" id="fm" aria-label="글자 작게">가−</button><button type="button" class="btn" id="fp" aria-label="글자 크게">가+</button></span>
+<nav class="tabs" id="tabs" role="tablist" aria-label="진단서 탭"></nav></div></div>
+<main class="wrap" id="rep"></main>
 <script>
-const DATA=__DATA__,LIST=Array.isArray(DATA)?DATA:[DATA],REP=document.getElementById('rep'),BODY=REP.innerHTML;
-document.addEventListener('click',ev=>{const b=ev.target.closest('button.rx');if(!b)return;const o=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',o);document.getElementById(b.getAttribute('aria-controls')).hidden=!o});
-/* 글자 크기: zoom 은 화면 폭 안에서 다시 줄바꿈되므로 확대해도 가로 스크롤이 안 생김 */
+const DATA=__DATA__,LIST=Array.isArray(DATA)?DATA:[DATA],REP=document.getElementById('rep');
+const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let fz=+(localStorage.getItem('rep-zoom')||1);const fzSet=d=>{fz=Math.min(2,Math.max(.8,Math.round((fz+d)*10)/10));REP.style.zoom=fz;localStorage.setItem('rep-zoom',fz)};
 fzSet(0);document.getElementById('fm').onclick=()=>fzSet(-.1);document.getElementById('fp').onclick=()=>fzSet(.1);
-const TB=document.getElementById('tabs'),nm=R=>String(R.zip||'').replace(/\.zip$/i,'')||Object.keys(R.services)[0];
-if(LIST.length>1)TB.innerHTML=LIST.map((R,i)=>`<button type="button" data-i="${i}" aria-pressed="${!i}">${nm(R).replace(/[&<>"']/g,'')}</button>`).join(' ');
-else TB.innerHTML='<b>소스 코드 보안 진단서</b>';
-TB.onclick=ev=>{const b=ev.target.closest('button[data-i]');if(!b)return;TB.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));draw(LIST[+b.dataset.i]);scrollTo(0,0)};
+document.addEventListener('click',ev=>{const b=ev.target.closest('button.rx');if(!b)return;const o=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',o);document.getElementById(b.getAttribute('aria-controls')).hidden=!o});
+const nm=R=>String(R.zip||'').replace(/\.zip$/i,'')||Object.keys(R.services)[0];
+if(LIST.length>1){document.getElementById('pick').innerHTML=`<select aria-label="진단 대상">${LIST.map((R,i)=>`<option value="${i}">${e(nm(R))}</option>`).join('')}</select>`;
+ document.querySelector('#pick select').onchange=ev=>draw(LIST[+ev.target.value])}
+let TAB=location.hash.slice(1)||'sum';
 function draw(R){
-REP.innerHTML=BODY;
-const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const SV=Object.keys(R.services),W={ok:'문제없음',mid:'확인 필요',bad:'위험',na:'직접 확인'},W2={...W,na:'판단 못 함'},SRC={SAST:'코드 점검',DAST:'실제 접속'};
-const PAL=['#7aa2c7','#a08ac9','#6fb5ad','#c98a8a','#9fb46b','#c79a6b'],COL=Object.fromEntries(SV.map((s,i)=>[s,PAL[i%PAL.length]]));
-const ALL=SV.flatMap(s=>R.services[s].api.map(a=>({...a,svc:s})));
+const SV=Object.keys(R.services),ONE=SV.length===1,HD=Object.keys(R.dast||{}).length>0,DS=R.dast||{};
+const W={bad:'위험',mid:'확인 필요',ok:'발견 없음',na:'판단 못 함'},V2K={'위험':'bad','확인 필요':'mid','발견 없음':'ok','직접 확인':'na','문제없음':'ok','해당 없음':'na','후보':'bad'};
+const bd=(v,t)=>`<span class="b b-${v}">${e(t??W[v]??v)}</span>`,bt=t=>t?bd(V2K[t]||'na',t):'';
+const MW={GET:'조회',POST:'등록',PUT:'수정',PATCH:'수정',DELETE:'삭제',ANY:'전체'},WR=/POST|PUT|PATCH|DELETE|ANY/;
+const OPEN=/\/(log-?in|log-?out|sign-?in|sign-?up|register|token|password\/(reset|forgot))\b/i;
+const ADM=/admin|manage|licen|remediat|setting|config|polic|audit|deploy|backup|restore|migrat|kernel|release|role|perm|secret/i,INT=/internal|health|metric|status|webhook|callback|ping|debug|heartbeat|sync/i;
+const scope=p=>ADM.test(p)?'관리자용':INT.test(p)?'내부용':'일반';
 const seg=p=>'/'+((p||'/').split('/').filter(Boolean)[0]||'');
-const cnt={bad:0,mid:0,ok:0,na:0};(R.sast||[]).forEach(x=>x.cells.forEach(c=>cnt[c.v]++));Object.values(R.dast||{}).forEach(d=>(d.items||[]).forEach(x=>cnt[x.v]++));
-const DS=R.dast||{},HD=Object.keys(DS).length>0,dv=a=>a.dast||'',dk=v=>v.split(' ')[0];
-const diffN=R.diag.reduce((n,r)=>n+r.cells.filter(c=>c[6]).length,0),openN=ALL.filter(a=>a.dast==='열림'&&a.auth==='인증 흔적').length;
+const PAL=['#7aa2c7','#a08ac9','#6fb5ad','#c98a8a','#9fb46b','#c79a6b'],COL=Object.fromEntries(SV.map((s,i)=>[s,PAL[i%PAL.length]]));
+const HITS=(R.sast||[]).flatMap(x=>x.cells.flatMap((c,j)=>c.v==='bad'||c.v==='mid'?(c.hits||[]).map(h=>({...h,item:x.name,v:c.v,svc:SV[j]})):[]));
+const ALL=SV.flatMap(s=>R.services[s].api.map(a=>{const no=a.auth!=='인증 흔적',sc=scope(a.path);
+ const nx=Math.min(...R.services[s].api.filter(b=>b.file===a.file&&b.line>a.line).map(b=>b.line),1e9);
+ const H=HITS.filter(h=>h.svc===s&&h.file===a.file&&h.line>=a.line&&h.line<nx);
+ return{...a,svc:s,no,sc,kind:a.kind||(sc!=='일반'?sc:no?'공개':'로그인 필요'),H,cand:(no&&((WR.test(a.method)&&!OPEN.test(a.path))||sc!=='일반'))||H.length>0}}));
+const TD=R.todo||[],nb=TD.filter(t=>t.v==='bad').length;
+const ck=k=>`<div class="ck" data-ck="${k}"><b>이 탭 내용이 맞나요?</b><button type="button" class="btn" data-v="ok" aria-pressed="false">맞음</button><button type="button" class="btn" data-v="no" aria-pressed="false">틀림</button><input type="text" placeholder="틀린 곳 · 확인 메모 (이 PC 브라우저에만 저장)"></div>`;
+const tbl=(cols,rows,cls)=>`<div class="box"><table${cls?` class="${cls}"`:''}><thead><tr>${cols.map(c=>`<th>${e(c)}</th>`).join('')}</tr></thead><tbody>${rows.join('')||`<tr><td colspan="${cols.length}" class="muted">없음</td></tr>`}</tbody></table></div>`;
+const sv=s=>ONE?'':`<td>${e(s)}</td>`,svh=ONE?[]:['서비스'];
+const T={};
+/* ── 요약 ── */
+const SN={bad:0,mid:0,ok:0,na:0};(R.sast||[]).forEach(x=>x.cells.forEach(c=>SN[c.v]++));
+const DN={bad:0,mid:0,ok:0,na:0};Object.values(DS).forEach(d=>(d.items||[]).forEach(x=>DN[x.v]++));
+const LN={bad:0,mid:0,ok:0,na:0};R.diag.forEach(r=>r.cells.forEach(c=>{const w=[c[0],c.length>3?c[3]:'ok'];LN[w.includes('bad')?'bad':w.includes('mid')?'mid':c[0]]++}));
+const SB=SV.flatMap(s=>(R.sbom||{})[s]||[]),SBV=SB.filter(r=>r[0]==='위험'||r[0]==='확인 필요').length;
+const PORTS=[...new Set(SV.flatMap(s=>(R.services[s].ports||[]).map(p=>':'+p.port)))];
+const meth=Object.keys(MW).map(m=>[m,ALL.filter(a=>a.method===m)]).filter(x=>x[1].length);
+const tools=[...new Set(SV.flatMap(s=>(R.services[s].tools||[]).map(t=>t.split(' ')[0])))];
+const STEPS=[['map','① 구조 — API 계통 · 포트',`API ${ALL.length}개 · 포트 ${PORTS.join(', ')||'못 찾음'} · 묶음 ${(R.groups||[]).length||'번호 안 매김'}`],
+ ['api','② API 목록 · 메서드',meth.map(([m,xs])=>`${m} ${xs.length}`).join(' · ')||'API 못 찾음'],
+ ['chk','③ 정적 분석 — 코드 읽기',`위험 ${SN.bad} · 확인 필요 ${SN.mid} · 발견 없음 ${SN.ok} · 판단 못 함 ${SN.na}`],
+ ['chk','④ 동적 분석 — 실제 접속',HD?`위험 ${DN.bad} · 확인 필요 ${DN.mid} · 발견 없음 ${DN.ok} · ${Object.entries(DS).map(([k,v])=>v.url).join(', ')}`:'안 함 (실행 중인 서비스 주소를 넣지 않음)'],
+ ['todo','⑤ 고칠 것',`위험 ${nb} · 확인 필요 ${TD.length-nb}`],
+ ['law','⑥ 법령',`위험 ${LN.bad} · 확인 필요 ${LN.mid} · 직접 확인 ${LN.na} · 발견 없음 ${LN.ok}`],
+ ['sbom','⑦ 부품(SBOM)',`${SB.length}개 · 위험 · 확인 필요 ${SBV}`]];
+const key=k=>`ck|${R.zip}|${R.when}|${k}`,ckGet=k=>{try{return JSON.parse(localStorage.getItem(key(k))||'{}')}catch{return{}}};
+const ckTxt=k=>{const c=ckGet(k);return c.v==='ok'?bd('ok','맞음'):c.v==='no'?bd('bad','틀림')+(c.memo?` <small>${e(c.memo)}</small>`:''):'<span class="muted">아직 확인 안 함</span>'};
+T.sum=`<h2>요약</h2><p class="lead">${e(R.zip)} · 점검일 ${e(R.when)} · 파일 ${R.files}개${ONE?'':' · 구성 요소 '+SV.map(e).join(', ')} · 점검 도구 ${e(tools.join(' · ')||'기본 규칙만')}${R.offline?' · 폐쇄망 모드(외부 조회 안 함)':''}</p>
+<div class="kpi">${[['API (기능 주소)',ALL.length,''],['위험 — 바로 고칠 것',nb,nb?'bad':''],['확인 필요',TD.length-nb,TD.length-nb?'mid':''],['공격 대상 후보 API',ALL.filter(a=>a.cand).length,ALL.some(a=>a.cand)?'bad':''],['로그인 확인 못 찾은 API',ALL.filter(a=>a.no).length,''],['부품(라이브러리)',SB.length,''],['취약 · 확인 필요 부품',SBV,SBV?'mid':''],['실제 접속 점검',HD?'함':'안 함','']].map(([k,v,c])=>`<div class="${c}"><b>${v}</b><span>${k}</span></div>`).join('')}</div>
+<h3>단계별 결과 — 위에서부터 차례로 확인</h3>${tbl(['단계','결과','내 확인'],STEPS.map(([t,n,r])=>`<tr><td><button type="button" class="rx" data-go="${t}">${n}</button></td><td>${e(r)}</td><td>${ckTxt(t)}</td></tr>`))}
+<h3>판정 기준</h3>${tbl(['표시','뜻'],[[bd('bad','위험'),'규칙에 걸린 코드가 있고 심각도가 높음, 또는 실제 접속에서 뚫림 — 먼저 고칠 것'],[bd('mid','확인 필요'),'규칙에 걸렸지만 실제로 위험한지는 사람이 봐야 함. 일부러 그렇게 만든 거면 예외로 기록'],[bd('ok','발견 없음'),'해당 규칙으로 찾은 것이 없음. <b>안전하다는 증명은 아님</b>'],[bd('na','판단 못 함'),'점검할 파일이나 자동 규칙이 없어 사람이 확인'],['<span class="m">로그인 확인 못 찾음</span>','기능 주변 코드에서 로그인 · 권한 검사를 못 찾음. 앞단 프록시에서 막고 있으면 실제로는 안전할 수 있음'],['<span class="m">공격 대상 후보</span>','로그인 확인 없이 데이터를 바꾸거나, 관리자용 · 내부용인데 로그인 확인이 없거나, 그 기능 코드에서 문제가 나온 API']].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`))}
+<p class="muted">코드는 읽기만 했습니다 (설치 · 실행 안 함). 실제 접속 점검은 GET 요청만 보냅니다.</p>`;
+
+/* ── API 계통 ── */
 const gstat=(s,g)=>{const xs=R.services[s].api.filter(a=>seg(a.path)===g&&a.status);if(!xs.length)return null;
- return xs.some(a=>a.dast==='열림'&&a.auth==='인증 흔적')?'#d06a6a':xs.every(a=>/차단|로그인/.test(a.dast))?'#6fbf8e':'#d6a95a'};
-document.getElementById('meta').textContent=`${R.zip} · 점검일 ${R.when} · 사용한 무료 점검 도구: ${[...new Set(SV.flatMap(s=>(R.services[s].tools||[]).map(t=>t.split(' ')[0])))].join(' · ')||'없음'}${R.offline?' · 사용 중인 외부 라이브러리의 알려진 취약점 조회: 안 함':''}${HD?' · 실제 접속 점검: '+Object.entries(DS).map(([k,v])=>k+' '+v.url).join(', '):' · 실제 접속 점검: 안 함'}`;
-document.getElementById('kpi').innerHTML=[['파일',R.files],['서비스',SV.length],['기능 주소(API)',ALL.length],['위험',cnt.bad],['확인 필요',cnt.mid],['문제없음',cnt.ok],['판단 못 함',cnt.na],...(HD?[['실제 접속해 본 기능',ALL.filter(a=>a.status).length],['로그인 없이 열림',openN],['코드와 실제가 다름',diffN]]:[])].map(([k,v])=>`<div><b>${v}</b><span>${k}</span></div>`).join('');
+ return xs.some(a=>a.dast==='열림'&&a.auth==='인증 흔적')?'#e07a72':xs.every(a=>/차단|로그인/.test(a.dast))?'#7aa2c7':'#d9b45a'};
+const GR=(R.groups||[]).slice().sort((a,b)=>a.gid.localeCompare(b.gid));
+const ADW=ALL.filter(a=>a.sc!=='일반'&&a.no);
+const PX=Object.entries(R.proxy||{});
+T.map=`<h2>API 계통</h2><p class="lead">왼쪽에서 오른쪽으로: 바깥 사용자 → 접속 문(포트) → 프로그램 → API 묶음 → 저장소 · 바깥 연결. 묶음 상자를 누르면 그 묶음의 API 목록으로 갑니다.</p>${ck('map')}
+<div class="box"><svg id="svgmap" role="img" aria-label="API 계통도"></svg></div>
+${ADW.length?`<div class="warn"><b>관리자용 · 내부용으로 보이는데 로그인 확인을 못 찾은 API ${ADW.length}개</b><div class="muted">바깥 사용자용과 같은 포트(${e(PORTS.join(', ')||'모름')})로 들어옵니다. 앞단 프록시에서 막고 있지 않다면 바깥에서도 부를 수 있습니다.</div>
+<div style="margin-top:8px">${ADW.slice(0,12).map(a=>`<div><span class="id">${e(a.id||'')}</span> <span class="m m-${e(a.method)}">${e(a.method)}</span> <code>${e(a.path)}</code> <span class="muted">${e(a.sc)} · ${e(a.file)}:${a.line}</span></div>`).join('')}${ADW.length>12?`<div class="muted">외 ${ADW.length-12}개 — API 목록 탭에서 '관리자용' · '내부용'으로 걸러 보기</div>`:''}</div></div>`:''}
+<h3>API 묶음 — 묶음마다 내부 포트 하나</h3><p class="lead">앞단 프록시가 묶음별 내부 포트로 넘깁니다. 장비 기록의 포트만 보고도 어느 묶음인지 알 수 있습니다. 한 번 준 번호는 바뀌지 않습니다.</p>
+${GR.length?tbl(['묶음',...svh,'종류','내부 포트','API 수','로그인 확인 못 찾음','공격 대상 후보'],GR.map(g=>{const xs=ALL.filter(a=>a.gid===g.gid),c=xs.filter(a=>a.cand).length;
+ return `<tr class="${c?'bad':''}"><td><span class="id">${e(g.gid)}</span></td>${sv(g.svc)}<td>${e(g.kind)}</td><td><code>:${g.port}</code></td><td>${xs.length}</td><td>${xs.filter(a=>a.no).length}</td><td>${c?bd('bad',c+'개'):'—'}</td></tr>`})):'<p class="muted">API 번호표를 매기지 않고 만든 진단서입니다.</p>'}
+<h3>포트 명세 — 코드에 적힌 접속 문</h3>${tbl([...svh,'포트','바깥에서 접속 가능','코드 위치','코드 원문'],SV.flatMap(s=>(R.services[s].ports||[]).map(p=>`<tr class="${p.all?'mid':''}">${sv(s)}<td><code>:${p.port}</code></td><td>${p.all?bd('mid','예 (0.0.0.0)'):'—'}</td><td>${e(p.file)}:${p.line}</td><td><code>${e(p.text)}</code></td></tr>`)))}
+<h3>저장소 · 바깥 연결</h3>${tbl([...svh,'구분','내용'],SV.flatMap(s=>[...(R.services[s].stores||[]).map(d=>`<tr>${sv(s)}<td>저장소</td><td>${e(d.kind)} <small>${e(d.file)}:${d.line}</small></td></tr>`),...R.services[s].outbound.map(h=>`<tr>${sv(s)}<td>바깥 연결</td><td><code>${e(h)}</code></td></tr>`)]))}
+<h3>앞단 프록시 설정 — API 번호 · 사용자 번호를 기록에 남기기</h3><p class="lead">nginx 설정 파일 두 개입니다. 기록에는 API 번호 · 접속 IP · 계정 번호가 남고, 이 기록을 '사고 추적' 탭에서 엽니다. 서버 주소 · 인증서는 사내 값으로 채우세요.</p>
+${PX.length?PX.map(([s,[f,st]],i)=>`<details class="fold"><summary>${e(s)} — 앞단 설정 (${e(s)}_front.conf) · 서비스 PC 설정 (${e(s)}_stream.conf)</summary><div class="ctl"><button type="button" class="btn" data-dl="${i}|0">${e(s)}_front.conf 저장</button><button type="button" class="btn" data-dl="${i}|1">${e(s)}_stream.conf 저장</button></div><pre>${e(f)}</pre><pre>${e(st)}</pre></details>`).join(''):'<p class="muted">API 번호표가 없어 만들지 않았습니다.</p>'}`;
 
-/* 조치 목록 */
-const TD=R.todo||[];
-document.getElementById('todo-note').innerHTML=TD.length?`<span class="b b-bad">위험</span>${TD.filter(t=>t.v==='bad').length}건 — 먼저 고칠 것<span class="b b-mid">확인 필요</span>${TD.filter(t=>t.v==='mid').length}건 — 확인하고 의도된 것이면 예외로 기록 · 아래 각 항목에 위치 · 실제 코드(또는 보낸 요청과 받은 응답) · 고치는 법`:'위험 · 확인 필요 항목이 없음 — 점검 범위 안에서 고칠 것을 찾지 못함 (아래 코드 점검 · 실제 접속 점검 표에서 점검 범위 확인)';
-document.getElementById('todo').innerHTML=TD.map((t,i)=>`<div class="td v-${t.v}"><h3><span class="b b-${t.v}">${W2[t.v]}</span>${i+1}. ${e(t.name)} <span class="tag">${SRC[t.src]||t.src}</span><span class="tag">${e(t.svc)}</span></h3><div class="muted">${e(t.cat)} · ${e(t.why)}</div>
-<div class="kv"><b>어디에 · 무엇이</b><div>${t.locs.map(l=>`<div class="loc"><code>${e(l.where)}</code> <span class="muted">${e(l.what)}</span>${l.code?`<pre>${e(l.code)}</pre>`:''}${l.fix?`<div class="fx">이 줄의 조치: ${e(l.fix)}</div>`:''}</div>`).join('')||'<span class="muted">위치 정보 없음 (설정이 없어서 생긴 판정)</span>'}${t.more?`<div class="muted">외 ${t.more}곳 — 아래 ${t.src} 표에서 전체 확인</div>`:''}</div>
-${t.risk?`<b>왜 위험한가</b><span>${e(t.risk)}</span>`:''}${t.ai?`<b>사내 AI 의견</b><span><span class="b b-${t.ai.verdict==='고칠 것'?'bad':t.ai.verdict==='안 고쳐도 됨'?'ok':'na'}">${e(t.ai.verdict)}</span> ${e(t.ai.reason)} (참고용 · 최종 판단은 사람이)</span>`:''}<b>고치는 법</b><div>${e(t.fix)}${t.examples.map(x=>`<div class="ex"><div><span class="bf">예시 · 고치기 전 (${e(x.lang)})</span><pre>${e(x.before)}</pre></div><div><span class="af">예시 · 고친 후</span><pre>${e(x.after)}</pre></div></div>`).join('')}</div></div></div>`).join('');
-addEventListener('claude:export',ev=>ev.detail.setRows('#todo',TD.map(t=>({판정:W2[t.v],구분:t.src,서비스:t.svc,항목:t.name,위치:t.locs.map(l=>l.where).join(', '),문제:t.why,위험:t.risk,조치:t.fix}))));
+/* ── API 목록 ── */
+const dastB=a=>!HD?'<span class="muted">안 함</span>':!a.dast?'<span class="muted">—</span>':bd(/차단|로그인/.test(a.dast)?'ok':a.dast==='열림'&&a.kind!=='공개'?'bad':'na',a.dast+(a.status?' '+a.status:''));
+const why=a=>a.H.length?a.H.map(h=>`${bd(h.v,h.item)} <small>${h.line}줄</small>`).join(' '):!a.cand?'—':a.sc!=='일반'?`${a.sc}인데 로그인 확인 못 찾음`:'로그인 없이 데이터 변경';
+const FL=['전체','공격 대상 후보','관리자용','내부용','로그인 필요','공개'];
+T.api=`<h2>API 목록 — 명세</h2><p class="lead">API 번호는 한 번 정해지면 바뀌지 않습니다 (프록시 기록 · 사고 추적과 같은 번호). 빨간 줄 = 공격 대상 후보. 코드 위치를 누르면 그 부분 코드가 펼쳐집니다.</p>${ck('api')}
+<div class="ctl" id="af">${FL.map(f=>`<button type="button" class="btn" data-f="${f}" aria-pressed="${f==='전체'}">${f} ${f==='전체'?ALL.length:f==='공격 대상 후보'?ALL.filter(a=>a.cand).length:ALL.filter(a=>a.kind===f).length}</button>`).join('')}<input type="search" id="aq" placeholder="번호 · 이름 · 주소 · 파일 검색" aria-label="API 검색"></div>
+<div class="box"><table><thead><tr><th>API 번호</th><th>이름</th>${ONE?'':'<th>서비스</th>'}<th>메서드</th><th>주소</th><th>묶음 · 내부 포트</th><th>로그인 확인</th><th>실제 접속</th><th>발견된 문제</th><th>코드 위치</th></tr></thead><tbody id="ab"></tbody></table></div>
+<h3>메서드 명세</h3>${tbl(['메서드','하는 일','API 수','로그인 확인 못 찾음','관리자용 · 내부용'],meth.map(([m,xs])=>`<tr><td><span class="m m-${m}">${m}</span></td><td>${MW[m]}</td><td>${xs.length}</td><td>${xs.filter(a=>a.no).length}</td><td>${xs.filter(a=>a.sc!=='일반').length}</td></tr>`))}`;
+let AF='전체',AQ='';
+const drawApi=()=>{const xs=ALL.map((a,i)=>[a,i]).filter(([a])=>(AF==='전체'||(AF==='공격 대상 후보'?a.cand:a.kind===AF))&&(!AQ||[a.id,a.name,a.path,a.file].join(' ').toLowerCase().includes(AQ)));
+ const cs=ONE?9:10;document.getElementById('ab').innerHTML=xs.map(([a,i])=>`<tr class="${a.cand?'bad':''}"><td><span class="id">${e(a.id||'—')}</span></td><td>${e(a.name||'—')}</td>${sv(a.svc)}<td><span class="m m-${e(a.method)}">${e(a.method)}</span><small>${MW[a.method]||''}</small></td><td><code>${e(a.path)}</code><small>${e(a.kind)}</small></td><td>${a.gid?`<span class="id">${e(a.gid)}</span> <code>:${a.iport}</code>`:'—'}</td><td>${a.no?bd('mid','못 찾음'):bd('ok','있음')}</td><td>${dastB(a)}</td><td>${why(a)}</td><td><button type="button" class="rx" aria-expanded="false" aria-controls="ac${i}">${e(a.file)}:${a.line}</button></td></tr><tr id="ac${i}" hidden><td colspan="${cs+1}"><pre>${e(a.code)}</pre></td></tr>`).join('')||`<tr><td colspan="${cs+1}" class="muted">조건에 맞는 API 없음</td></tr>`};
 
-/* 양호 근거: SAST 는 보호 코드 위치, DAST 는 보낸 요청 · 받은 상태 */
-const BS={guard:'보호 코드 확인',absent:'위험 패턴 없음',req:'요청으로 확인'};
-const OK=[];(R.sast||[]).forEach(x=>x.cells.forEach((c,j)=>{if(c.v==='ok')OK.push({src:'SAST',name:x.name,cat:x.cat,svc:SV[j],basis:c.basis||'absent',why:c.why,how:x.how,scope:c.scope,guards:c.guards||[],reqs:[]})}));
-Object.entries(R.dast||{}).forEach(([s,d])=>(d.items||[]).forEach(x=>{if(x.v==='ok')OK.push({src:'DAST',name:x.name,cat:x.cat,svc:s,basis:'req',why:x.why,how:x.how,scope:`요청 ${x.nreq}개`,guards:[],reqs:x.reqs})}));
-OK.sort((a,b)=>(a.basis==='absent')-(b.basis==='absent'));
-const okN=k=>OK.filter(o=>o.basis===k).length;
-document.getElementById('ok-note').innerHTML=`양호 ${OK.length}칸<span class="bs bs-guard" style="margin-left:10px">보호 코드 확인</span> ${okN('guard')} — 위험 패턴이 없고, 막는 코드도 찾음<span class="bs bs-req" style="margin-left:10px">요청으로 확인</span> ${okN('req')} — 실제로 보낸 요청에서 문제 응답 없음<span class="bs bs-absent" style="margin-left:10px">위험 패턴 없음</span> ${okN('absent')} — 위험 코드는 없지만 막는 코드도 못 찾음 (기능이 없거나 다른 방식, 확인 권장) · 줄을 누르면 근거`;
-document.querySelector('#okt tbody').innerHTML=OK.map((o,i)=>`<tr><td><button type="button" class="rx" aria-expanded="false" aria-controls="ok${i}">${e(o.name)}</button><small>${e(o.cat)}</small></td><td><span class="tag">${SRC[o.src]||o.src}</span></td><td>${e(o.svc)}</td><td><span class="bs bs-${o.basis}">${BS[o.basis]}</span></td><td class="muted">${e(o.why)}</td></tr>
-<tr class="dt" id="ok${i}" hidden><td colspan="5"><div class="kv"><b>점검 방법</b><span>${e(o.how)}</span><b>점검 범위</b><span>${e(o.scope)}</span></div>
-${o.guards.length?`<h3 class="sub">찾은 보호 코드 (일부)</h3>${o.guards.map(g=>`<div class="ev"><b>${e(g.file)}:${g.line}</b><pre>${e(g.code)}</pre></div>`).join('')}`:''}
-${o.reqs.length?`<h3 class="sub">보낸 요청 → 받은 응답 (일부)</h3><table class="rq"><colgroup><col style="width:46%"><col style="width:10%"><col></colgroup><tbody>${o.reqs.slice(0,10).map(r=>`<tr><td><code>${e(r.req)}</code></td><td>${r.status||'—'}</td><td class="muted">${e(r.ctype)} · ${r.len}바이트 ${e((r.body||'').slice(0,90))}</td></tr>`).join('')}</tbody></table>`:''}
-${o.basis==='absent'?'<div class="muted">보호 코드를 찾지 못했다는 것은 안전 증명이 아님 — 해당 기능이 있는지 담당자가 확인</div>':''}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">양호 판정 없음</td></tr>';
-addEventListener('claude:export',ev=>ev.detail.setRows('#okt',OK.map(o=>({항목:o.name,구분:o.src,서비스:o.svc,근거:BS[o.basis],'이렇게 본 이유':o.why,'보호 코드':o.guards.map(g=>g.file+':'+g.line).join(', ')}))));
+/* ── 고칠 것 ── */
+const SRC={SAST:'코드 점검',DAST:'실제 접속'};
+T.todo=`<h2>고칠 것</h2><p class="lead">${TD.length?`${bd('bad','위험')} ${nb}건 — 먼저 고칠 것 · ${bd('mid','확인 필요')} ${TD.length-nb}건 — 확인하고 일부러 그렇게 만든 거면 예외로 기록`:'점검 범위 안에서 고칠 것을 찾지 못했습니다. 찾지 못했다는 뜻이지 안전하다는 증명은 아닙니다.'}</p>${ck('todo')}
+${TD.map((t,i)=>`<div class="card ${t.v}"><h4>${bd(t.v)} ${i+1}. ${e(t.name)} <span class="tag">${SRC[t.src]||t.src}</span>${ONE?'':`<span class="tag">${e(t.svc)}</span>`}</h4><div class="muted">${e(t.cat)} · ${e(t.why)}</div>
+<div class="kv"><b>어디에</b><div>${t.locs.map(l=>`<div class="loc"><code>${e(l.where)}</code>${l.tool?` <span class="muted">${e(l.tool)} 도구가 찾음</span><br><small class="muted">도구 원문: ${e(l.what)}</small>`:` <span class="muted">${e(l.what)}</span>`}${l.code?`<pre>${e(l.code)}</pre>`:''}${l.fix?`<div class="muted">이 줄의 조치: ${e(l.fix)}</div>`:''}</div>`).join('')||'<span class="muted">위치 없음 (설정이 없어서 생긴 판정)</span>'}${t.more?`<div class="muted">외 ${t.more}곳 — 점검 내역 탭에서 전체 확인</div>`:''}</div>
+${t.risk?`<b>왜 위험한가</b><span>${e(t.risk)}</span>`:''}${t.ai?`<b>사내 AI 의견</b><span>${bd(t.ai.verdict==='고칠 것'?'bad':'na',t.ai.verdict)} ${e(t.ai.reason)} <small>참고용 · 최종 판단은 사람이</small></span>`:''}<b>고치는 법</b><div>${e(t.fix)}${(t.examples||[]).map(x=>`<div class="ex"><div><span class="bf">고치기 전 (${e(x.lang)})</span><pre>${e(x.before)}</pre></div><div><span class="af">고친 후</span><pre>${e(x.after)}</pre></div></div>`).join('')}</div></div></div>`).join('')}`;
 
-/* 계통도: Hub 계통도처럼 구역(외부 → 진입 포트 → 서비스 → API 묶음 → 저장소 · 외부 연동)을 선으로 잇는다.
-   선 · 테두리 색 = 위험: 빨강 인증 없는 쓰기 · 주황 인증 흔적 일부 · 파랑 인증 흔적. 노드에 올리면 연결선만 강조, API 묶음을 누르면 아래 API 표가 걸러진다. */
-const map=document.getElementById('map'),RH=46,NH=36,ZT=58;
+/* ── 점검 내역: 문제 · 확인 필요만 펼치고, 발견 없음 · 판단 못 함은 접는다 ── */
+const BS={guard:'보호 코드 확인',absent:'위험 패턴 없음'};
+const fold=(n,label,body)=>n?`<details class="fold"><summary>${label} ${n}개 — 펼쳐 보기</summary>${body}</details>`:'';
+T.chk=`<h2>점검 내역</h2><p class="lead">정적 분석은 코드를 읽어서, 동적 분석은 켜져 있는 서비스에 GET 요청을 보내서 봅니다. 문제와 확인 필요만 펼쳐 두고, 나머지는 숫자로 접었습니다.</p>${ck('chk')}`+SV.map((s,j)=>{
+ const it=(R.sast||[]).map(x=>({...x,c:x.cells[j]})),hot=it.filter(x=>x.c.v==='bad'||x.c.v==='mid'),okx=it.filter(x=>x.c.v==='ok'),nax=it.filter(x=>x.c.v==='na');
+ const d=DS[s],di=d&&!d.error?d.items||[]:[],dh=di.filter(x=>x.v==='bad'||x.v==='mid');
+ return `${ONE?'':`<h3>${e(s)}</h3>`}<h3>③ 정적 분석 — ${bd('bad','위험')} ${hot.filter(x=>x.c.v==='bad').length} · ${bd('mid','확인 필요')} ${hot.filter(x=>x.c.v==='mid').length} · 발견 없음 ${okx.length} · 판단 못 함 ${nax.length}</h3>
+ ${hot.length?tbl(['항목','판정','찾은 것','점검 범위'],hot.map(x=>`<tr class="${x.c.v}"><td>${e(x.name)}<small>${e(x.cat)}</small></td><td>${bd(x.c.v)}</td><td>${e(x.c.why)}</td><td class="muted">${e(x.c.scope)}</td></tr>`)):'<p class="muted">문제나 확인 필요 항목 없음</p>'}
+ ${fold(okx.length,'발견 없음',tbl(['항목','근거','이렇게 본 이유'],okx.map(x=>`<tr><td>${e(x.name)}<small>${e(x.cat)}</small></td><td>${e(BS[x.c.basis]||'')}</td><td class="muted">${e(x.c.why)}</td></tr>`)))}
+ ${fold(nax.length,'판단 못 함',tbl(['항목','이유'],nax.map(x=>`<tr><td>${e(x.name)}</td><td class="muted">${e(x.c.why)}</td></tr>`)))}
+ <h3>④ 동적 분석 — ${!d?'안 함':d.error?'연결 실패':`${bd('bad','위험')} ${dh.filter(x=>x.v==='bad').length} · ${bd('mid','확인 필요')} ${dh.filter(x=>x.v==='mid').length} · 발견 없음 ${di.filter(x=>x.v==='ok').length} · 판단 못 함 ${di.filter(x=>x.v==='na').length}`}</h3>
+ ${!d?`<p class="muted">실제 접속 점검을 하지 않았습니다. 진단기 창의 '서비스 주소' 칸에 실행 중인 주소(사설망, 예: http://10.0.0.5:8000)를 넣고 다시 진단하면 GET 요청만 보내 확인합니다.</p>`:d.error?`<p class="muted">${e(d.url)} — ${e(d.error)}</p>`:
+ `<p class="muted">${e(d.url)} · 보낸 요청 ${d.nreq||0}개 · GET 만</p>`+(dh.length?tbl(['항목','판정','이유','보낸 요청 → 받은 응답'],dh.map(x=>`<tr class="${x.v}"><td>${e(x.name)}<small>${e(x.cat)}</small></td><td>${bd(x.v)}</td><td>${e(x.why)}</td><td>${(x.evs||[]).slice(0,3).map(v=>`<code>${e(v.req)}</code> → ${e(v.status??'')} <small>${e(v.why)}</small>`).join('<br>')}</td></tr>`)):'<p class="muted">문제나 확인 필요 항목 없음</p>')+
+ fold(di.filter(x=>x.v!=='bad'&&x.v!=='mid').length,'발견 없음 · 판단 못 함',tbl(['항목','판정','이유','요청 수'],di.filter(x=>x.v!=='bad'&&x.v!=='mid').map(x=>`<tr><td>${e(x.name)}</td><td>${bd(x.v)}</td><td class="muted">${e(x.why)}</td><td>${x.nreq??''}</td></tr>`)))}`}).join('');
+
+/* ── 법령 ── */
+const LW={bad:'위험',mid:'확인 필요',ok:'발견 없음',na:'직접 확인'};
+T.law=`<h2>법령 — 조항마다 지켰는지</h2><p class="lead">개인정보 보호법 · 정보통신망법 · KISA 기준의 조항에 자동 규칙을 연결해 판정했습니다. '발견 없음'은 연결된 규칙이 아무것도 못 찾았다는 뜻이고, 조항을 지켰다는 확인은 아닙니다. 보관 기간 · 절차 · 문서는 사람이 확인합니다.</p>${ck('law')}`+SV.map((s,j)=>{
+ const rs=R.diag.map(r=>{const c=r.cells[j],v=[c[0],c.length>3?c[3]:''];return{...r,c,top:v.includes('bad')?'bad':v.includes('mid')?'mid':c[0]}});
+ const row=r=>`<tr class="${r.top==='bad'||r.top==='mid'?r.top:''}"><td>${e(r.law)}</td><td><b>${e(r.article)}</b><small>${e(r.title)}</small></td><td>${bd(r.c[0],LW[r.c[0]])}</td>${HD?`<td>${r.c.length>3?bd(r.c[3],LW[r.c[3]]):'—'}</td>`:''}<td class="muted">${e(r.c[1])}${r.c.length>3&&r.c[3]!=='ok'&&r.c[3]!=='na'?'<br>실제 접속: '+e(r.c[4]):''}</td></tr>`;
+ const hd=['법','조항','코드 판정',...(HD?['실제 접속']:[]),'찾은 것'],hot=rs.filter(r=>r.top==='bad'||r.top==='mid');
+ return `${ONE?'':`<h3>${e(s)}</h3>`}${hot.length?tbl(hd,hot.map(row)):'<p class="muted">위험 · 확인 필요 조항 없음</p>'}${fold(rs.filter(r=>r.top==='na').length,'직접 확인 (자동 판정 규칙 없음)',tbl(hd,rs.filter(r=>r.top==='na').map(row)))}${fold(rs.filter(r=>r.top==='ok').length,'발견 없음',tbl(hd,rs.filter(r=>r.top==='ok').map(row)))}`}).join('');
+
+/* ── 부품(SBOM) ── */
+T.sbom=`<h2>부품(SBOM) — 가져다 쓴 라이브러리</h2><p class="lead">requirements.txt · package.json 등에 적힌 라이브러리와 버전입니다. 알려진 취약점은 OSV 목록과 맞춰 봅니다${R.offline?' (폐쇄망: 반입한 OSV 목록이 있을 때만)':''}. 버전이 안 정해진 부품은 설치할 때마다 버전이 달라져 판단할 수 없습니다.</p>${ck('sbom')}`+SV.map(s=>{const rs=(R.sbom||{})[s]||[];
+ return `${ONE?'':`<h3>${e(s)}</h3>`}${tbl(['판정','이름','버전','종류','버전 고정','알려진 취약점','조치','위치'],rs.map(r=>`<tr class="${V2K[r[0]]||''}"><td>${bt(r[0])||'—'}</td><td><b>${e(r[1])}</b></td><td><code>${e(r[2]||'—')}</code></td><td>${e(r[3])}</td><td>${e(r[4])}</td><td class="muted">${e(r[5])}</td><td>${e(r[6])}</td><td class="muted">${e(r[7])}</td></tr>`))}`}).join('');
+
+/* ── 사고 추적: 앞단 프록시 기록 파일을 이 브라우저 안에서만 읽는다 ── */
+const BYID=Object.fromEntries(Object.values(R.reg||{}).map(x=>[x.id,x])),KIND=Object.fromEntries((R.groups||[]).map(g=>[g.gid,g.kind]));
+const priv=ip=>/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|169\.254\.|::1$|f[cd])/i.test(ip);
+const trace=text=>{const acc=new Map();for(const ln of text.split(/\r?\n/)){let r;try{r=JSON.parse(ln)}catch{continue}if(!r||typeof r!=='object'||!('api' in r))continue;
+ const k=[r.api??'',r.user||'',r.ip??''].join('\u0001'),a=acc.get(k)||{n:0,ok:0,err:0,out:0,first:r.t||'',last:''},st=parseInt(r.st)||0;
+ a.n++;if(st>0&&st<400)a.ok++;else a.err++;a.out+=parseInt(r.out)||0;a.last=r.t||'';acc.set(k,a)}
+ const rk=v=>({'위험':0,'확인 필요':1}[v]??2);
+ return [...acc].map(([k,a])=>{const[api,user,ip]=k.split('\u0001'),x=BYID[api],kd=x?KIND[x.gid]||'':'',bad=[],mid=[];
+  if(!x)mid.push('번호표에 없는 주소');else if(x.gone)mid.push('코드에서 사라진 API');
+  if(['관리자용','내부용','로그인 필요'].includes(kd)&&!user&&a.ok)bad.push('로그인 없이 성공 응답');
+  if(['관리자용','내부용'].includes(kd)&&!priv(ip))bad.push('바깥 IP 에서 접근');
+  return{v:bad.length?'위험':mid.length?'확인 필요':'',why:[...bad,...mid].join(' · '),api,kd,addr:x?x.method+' '+x.path:'',user:user||'-',ip,...a,auth:x?(x.auth==='인증 흔적'||x.auth===true?'있음':'못 찾음'):'',loc:x&&x.file?x.file+':'+x.line:''}})
+ .sort((p,q)=>rk(p.v)-rk(q.v)||q.out-p.out)};
+T.trace=`<h2>사고 추적 — 어느 API · 누구 계정 · 어디서</h2><p class="lead">앞단 프록시 기록 파일(api_trace_*.log)을 고르면 이 브라우저 안에서만 읽습니다. 파일은 밖으로 나가지 않습니다. 위험 줄이 먼저, 그다음 많이 내보낸 순입니다.</p>
+<div class="ctl"><input type="file" id="tf" accept=".log,.json,.jsonl,.txt" aria-label="프록시 기록 파일"></div><div id="tr"><p class="muted">${Object.keys(BYID).length?`이 진단서의 API 번호표 ${Object.keys(BYID).length}개로 맞춰 봅니다.`:'이 진단서에는 API 번호표가 없어 모든 줄이 \'번호표에 없는 주소\'로 나옵니다.'}</p></div>`;
+const drawTrace=rows=>{document.getElementById('tr').innerHTML=`<p class="muted">묶음 ${rows.length}줄 · 위험 ${rows.filter(r=>r.v==='위험').length}</p>`+tbl(['판정','이유','API 번호','묶음','주소','계정 번호','IP','횟수','실패','내보낸 양(B)','로그인 확인 코드','코드 위치','처음','마지막'],
+ rows.map(r=>`<tr class="${V2K[r.v]||''}"><td>${bt(r.v)||'—'}</td><td>${e(r.why)}</td><td><span class="id">${e(r.api)}</span></td><td>${e(r.kd)}</td><td><code>${e(r.addr)}</code></td><td>${e(r.user)}</td><td><code>${e(r.ip)}</code></td><td>${r.n}</td><td>${r.err}</td><td>${r.out.toLocaleString()}</td><td>${e(r.auth)}</td><td class="muted">${e(r.loc)}</td><td class="muted">${e(r.first)}</td><td class="muted">${e(r.last)}</td></tr>`))};
+
+/* ── 탭 그리기 ── */
+const TABS=[['sum','요약',''],['map','API 계통',''],['api','API 목록',ALL.length],['todo','고칠 것',TD.length],['chk','점검 내역',''],['law','법령',LN.bad+LN.mid||''],['sbom','부품(SBOM)',SB.length],['trace','사고 추적','']];
+if(!TABS.some(t=>t[0]===TAB))TAB='sum';
+document.getElementById('who').textContent=`${nm(R)} · ${R.when}`;
+document.getElementById('tabs').innerHTML=TABS.map(([k,n,c])=>`<button type="button" role="tab" id="t-${k}" aria-controls="p-${k}" aria-selected="${k===TAB}">${n}${c!==''?`<span class="n${(k==='todo'&&nb)||(k==='law'&&LN.bad)?' bad':''}">${c}</span>`:''}</button>`).join('');
+REP.innerHTML=TABS.map(([k])=>`<section class="tab" role="tabpanel" id="p-${k}" aria-labelledby="t-${k}"${k===TAB?'':' hidden'}>${T[k]}</section>`).join('');
+const go=k=>{TAB=k;history.replaceState(null,'','#'+k);document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.id==='t-'+k));REP.querySelectorAll('section.tab').forEach(s=>s.hidden=s.id!=='p-'+k);scrollTo(0,0)};
+document.getElementById('tabs').onclick=ev=>{const b=ev.target.closest('button[role=tab]');if(b)go(b.id.slice(2))};
+REP.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
+REP.querySelectorAll('.ck').forEach(el=>{const k=el.dataset.ck,c=ckGet(k),inp=el.querySelector('input');inp.value=c.memo||'';
+ const paint=v=>el.querySelectorAll('.btn').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));paint(c.v);
+ const save=v=>{const o={...ckGet(k),...v};localStorage.setItem(key(k),JSON.stringify(o));paint(o.v);const cell=REP.querySelectorAll('#p-sum tbody')[0];if(cell)STEPS.forEach(([t],i)=>{if(t===k)cell.rows[i].cells[2].innerHTML=ckTxt(k)})};
+ el.querySelectorAll('.btn').forEach(b=>b.onclick=()=>save({v:b.dataset.v}));inp.onchange=()=>save({memo:inp.value})});
+const af=document.getElementById('af');af.onclick=ev=>{const b=ev.target.closest('button[data-f]');if(!b)return;AF=b.dataset.f;af.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));drawApi()};
+document.getElementById('aq').oninput=ev=>{AQ=ev.target.value.toLowerCase();drawApi()};drawApi();
+REP.querySelectorAll('[data-dl]').forEach(b=>b.onclick=()=>{const[i,w]=b.dataset.dl.split('|'),[s,pair]=PX[+i],a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([pair[+w]],{type:'text/plain'}));a.download=`${s}_${+w?'stream':'front'}.conf`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)});
+document.getElementById('tf').onchange=ev=>{const f=ev.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>drawTrace(trace(String(rd.result)));rd.readAsText(f,'utf-8')};
+
+/* ── 계통도 그림 (기존 진단서와 같은 그림) ── */
+const map=document.getElementById('svgmap'),RH=46,NH=36,ZT=58;
 const Z=[['바깥 사용자',16,150],['접속 문 (포트)',206,170],['프로그램 (서비스)',416,230],['기능 주소 묶음 (API)',686,300],['데이터 저장 · 바깥 연결',1026,270]],Wd=1312;
 const C={ok:'#7aa2c7',mid:'#d6a95a',bad:'#d06a6a',ln:'#3a3d45',out:'#c9b458',st:'#a08ac9'};
 const cut=(s,n)=>{s=String(s??'');return s.length>n?s.slice(0,n-1)+'…':s};
-const WR=/POST|PUT|PATCH|DELETE/;
 const grp=s=>{const m=new Map();R.services[s].api.forEach(a=>{const g=seg(a.path),o=m.get(g)||{g,n:0,w:0,u:0,uw:0};o.n++;
  if(WR.test(a.method))o.w++;if(a.auth!=='인증 흔적'){o.u++;if(WR.test(a.method))o.uw++}m.set(g,o)});return[...m.values()].sort((a,b)=>b.uw-a.uw||b.n-a.n)};
 const risk=o=>o.uw?'bad':o.u?'mid':'ok';
@@ -189,8 +247,8 @@ bands.forEach(({s,info,gs,gv,ps,right,top,rows},bi)=>{const mid=top+rows*RH/2-RH
  if(bi)frames+=`<path d="M8 ${top-9}H${Wd-8}" stroke="#202227"/>`;
  if(!ps.length){const p=node(1,mid,'접속 문 모름','코드에 포트 번호가 안 보임',C.ln,'port',k);link(ext,p,C.ln,k+' ext',1);link(p,sv,C.ln,k,1)}
  ps.forEach((p,i)=>{const n=node(1,row(i),':'+p.port,p.all?'바깥에서도 접속 가능 (0.0.0.0)':p.file,p.all?C.mid:C.ln,'port',k);link(ext,n,p.all?C.mid:C.ln,k+' ext');link(n,sv,C.ln,k)});
- gv.forEach((o,i)=>{const c=gstat(s,o.g)||C[risk(o)],n=node(3,row(i),o.g,`기능 ${o.n}개 · 그중 로그인 확인 못 찾음 ${o.u}`,c,'api',k,'style="cursor:pointer"',`#gl-${bi}-${i}`);link(sv,n,c,k)});
- if(gs.length>9){const r=gs.slice(9),n=node(3,row(gv.length),`그 외 ${r.length}묶음`,`기능 ${r.reduce((a,b)=>a+b.n,0)}개 · 누르면 목록`,C.ln,'api',k,'style="cursor:pointer"',`#gl-${bi}-9`);link(sv,n,C.ln,k,1)}
+ gv.forEach((o,i)=>{const c=gstat(s,o.g)||C[risk(o)],n=node(3,row(i),o.g,`기능 ${o.n}개 · 그중 로그인 확인 못 찾음 ${o.u}`,c,'api',k,`style="cursor:pointer" data-g="${e(o.g)}"`);link(sv,n,c,k)});
+ if(gs.length>9){const r=gs.slice(9),n=node(3,row(gv.length),`그 외 ${r.length}묶음`,`기능 ${r.reduce((a,b)=>a+b.n,0)}개 · 누르면 목록`,C.ln,'api',k,'style="cursor:pointer" data-g=""');link(sv,n,C.ln,k,1)}
  right.forEach((d,i)=>{const n=node(4,row(i),d.t,d.sub,d.c,d.ic,k);bus(sv,n,top-4,d.c,k,d.ic==='out')})});
 const lg=[[C.bad,'로그인 없이 데이터 변경 가능해 보임'],[C.mid,'일부만 로그인 확인 · 바깥에 열림'],[C.ok,'로그인 확인 있음 · 우리끼리 연결'],[C.st,'데이터 저장소(DB)'],[C.out,'바깥 연결 (점선)']];
 let lx=16;const leg=lg.map(([c,t])=>{const s=`<rect x="${lx}" y="${H-24}" width="14" height="4" rx="2" fill="${c}"/><text x="${lx+20}" y="${H-19}" fill="#7d828d" font-size="12">${t}</text>`;lx+=t.length*11+44;return s}).join('');
@@ -198,78 +256,8 @@ map.innerHTML=frames+`<g>${edges}</g><g>${nodes}</g>`+leg+(HD?`<text x="${Wd-16}
 map.onmouseover=ev=>{const g=ev.target.closest('.nd');map.classList.toggle('f',!!g);if(!g)return;const k=g.dataset.k.split(' ')[0];
  map.querySelectorAll('.e').forEach(p=>p.classList.toggle('hl',p.dataset.k.split(' ').includes(k)||(k==='ext'&&p.dataset.k.includes('ext'))))};
 map.onmouseleave=()=>map.classList.remove('f');
-/* 묶음별 기능 목록: 스크립트 없이도(카톡) 펼쳐지게 details 로 그린다. 구성도 상자를 누르면 #gl-* 로 이동하며 열린다 */
-const MW={GET:'조회',POST:'등록',PUT:'수정',PATCH:'수정',DELETE:'삭제'};
-/* 코드 점검에서 나온 문제를 그 위치가 들어 있는 기능에 붙인다: 같은 파일에서 기능 시작 줄 ~ 다음 기능 시작 줄 전까지 */
-const HITS=(R.sast||[]).flatMap(x=>x.cells.filter(c=>c.v==='bad'||c.v==='mid').flatMap(c=>(c.hits||[]).map(h=>({...h,item:x.name,v:c.v}))));
-/* 공개 범위는 주소 이름으로만 추정 — 사람이 고쳐야 함 */
-const ADM=/admin|manage|licen|remediat|setting|config|polic|audit|deploy|backup|restore|migrat|kernel|release|role|perm|secret/i,INT=/internal|health|metric|status|webhook|callback|ping|debug|heartbeat|sync/i;
-const scope=p=>ADM.test(p)?'관리자용':INT.test(p)?'내부용':'바깥 사용자용';
-const apiHits=(s,a)=>{const nx=Math.min(...R.services[s].api.filter(b=>b.file===a.file&&b.line>a.line).map(b=>b.line),1e9);
- return HITS.filter(h=>(!h.service||h.service===s)&&h.file===a.file&&h.line>=a.line&&h.line<nx)};
-document.getElementById('grps').innerHTML=bands.map(({s,gs},bi)=>{const AD=R.services[s].api.filter(a=>scope(a.path)!=='바깥 사용자용'&&a.auth!=='인증 흔적'),PT=[...new Set((R.services[s].ports||[]).map(p=>':'+p.port))].join(', ')||'모름';
- return `<details class="gd bad" open><summary><b>${e(s)} — 관리자용 · 내부용으로 보이는데 로그인 확인을 못 찾은 기능 ${AD.length}개</b> (모두 바깥 사용자용과 같은 포트 ${PT}로 들어옴)</summary>${AD.length?`<p class="rule">같은 문으로 들어오므로, 문 앞(프록시·게이트웨이)에서 막고 있지 않다면 바깥에서도 부를 수 있습니다. 내부 전용 포트로 빼거나 문 앞에서 막는 것을 먼저 검토하세요.</p><table class="gt"><thead><tr><th>공개 범위(추정)</th><th>하는 일</th><th>주소</th><th>코드 위치</th></tr></thead><tbody>${AD.map(a=>`<tr${WR.test(a.method)?' class="w"':''}><td>${scope(a.path)}</td><td>${e(a.method)} (${MW[a.method]||'기타'})</td><td><code>${e(a.path)}</code></td><td>${e(a.file)}:${a.line}</td></tr>`).join('')}</tbody></table>`:'<p class="rule">없음</p>'}</details>`+`<h3 class="gh">${e(s)} — 기능 주소 묶음 ${gs.length}개 · 묶음을 누르면 안에 든 기능이 펼쳐집니다 · 기능 주소는 따로 포트를 갖지 않고 프로그램이 여는 포트로 같이 받습니다</h3><p class="rule">빨간 줄 = 공격 대상 후보: 로그인 확인 없이 데이터를 바꾸거나, 그 기능 코드 안에서 코드 점검 문제가 나온 기능. 나중에 접속 기록에서 이 주소로 들어온 요청을 먼저 보면 됩니다.</p>`+gs.map((o,i)=>{const L=R.services[s].api.filter(a=>seg(a.path)===o.g).map(a=>({...a,H:apiHits(s,a),S:scope(a.path),W:WR.test(a.method)&&a.auth!=='인증 흔적'})),NT=L.filter(a=>a.H.length||a.W).length,PT=[...new Set((R.services[s].ports||[]).map(p=>':'+p.port))].join(', ')||'모름';
- return `<details class="gd ${risk(o)}"><summary><b>${e(o.g)}</b> 포트 ${PT} · 기능 ${o.n}개 · 로그인 확인 못 찾음 ${o.u} · 그중 데이터를 바꾸는 기능 ${o.uw} · <b style="color:${NT?'var(--bad)':'inherit'}">공격 대상 후보 ${NT}</b></summary><table class="gt" id="gl-${bi}-${i}"><thead><tr><th>하는 일</th><th>주소</th><th>들어오는 포트</th><th>공개 범위(추정)</th><th>로그인 확인</th><th>발견된 문제</th><th>코드 위치</th></tr></thead><tbody>${L.map(a=>{const w=a.W||a.H.length;
- return `<tr${w?' class="w"':''}><td>${e(a.method)} (${MW[a.method]||'기타'})</td><td><code>${e(a.path)}</code></td><td>${PT}</td><td>${a.S}</td><td>${a.auth==='인증 흔적'?'있음':'못 찾음'}</td><td>${a.H.map(h=>`<span class="b b-${h.v}">${e(h.item)}</span> ${h.line}줄`).join('<br>')||(a.W?'로그인 없이 데이터 변경':'—')}</td><td>${e(a.file)}:${a.line}</td></tr>`}).join('')}</tbody></table></details>`}).join('')}).join('');
 
-/* API 표 */
-let fs='전체',q='';
-const sf=document.getElementById('sf');
-document.querySelector('#api colgroup').innerHTML=(HD?[11,7,29,10,17]:[14,9,33,14]).map(w=>`<col style="width:${w}%">`).join('')+'<col>';
-document.querySelector('#api thead').innerHTML=`<tr><th>서비스</th><th>메서드</th><th>경로</th><th>코드 인증</th>${HD?'<th>실제 응답</th>':''}<th>위치</th></tr>`;
-const drawApi=()=>{sf.innerHTML=['전체',...SV].map(n=>`<button type="button" data-n="${e(n)}" aria-pressed="${n===fs}">${e(n)}</button>`).join('')+`<input type="search" placeholder="경로 · 파일 검색" aria-label="API 검색" value="${e(q)}">`;
- const hit=ALL.filter(a=>(fs==='전체'||a.svc===fs)&&(!q||(a.path+' '+a.file).toLowerCase().includes(q)));
- document.querySelector('#api tbody').innerHTML=hit.length?hit.map(a=>`<tr><td>${e(a.svc)}</td><td><span class="m m-${e(a.method)}">${e(a.method)}</span></td><td><code>${e(a.path)}</code></td><td class="muted">${e(a.auth)}</td>${HD?`<td><span class="muted dv-${a.dast==='열림'&&a.auth==='인증 흔적'?'bad':e(dk(dv(a)))}">${e(dv(a)||'—')}${a.status?' · '+a.status:''}</span></td>`:''}<td class="muted"><code>${e(a.file)}:${a.line}</code></td></tr>`).join(''):`<tr><td colspan="${HD?6:5}" class="muted">찾은 라우트 없음</td></tr>`};
-sf.addEventListener('click',ev=>{const b=ev.target.closest('button');if(b){fs=b.dataset.n;drawApi()}});
-sf.addEventListener('input',ev=>{q=ev.target.value.toLowerCase();const p=ev.target.selectionStart;drawApi();const i=sf.querySelector('input');i.focus();i.setSelectionRange(p,p)});
-drawApi();
-addEventListener('claude:export',ev=>ev.detail.setRows('#api',ALL.map(a=>({서비스:a.svc,메서드:a.method,경로:a.path,'코드 인증':a.auth,...(HD?{'실제 응답':dv(a)+(a.status?' '+a.status:'')}:{}),위치:`${a.file}:${a.line}`}))));
-
-/* 진단 결과: 법령별 묶음, 조항 × 서비스 */
-document.querySelector('#diag thead').innerHTML=`<tr><th style="width:30%">조항</th>${SV.map(s=>`<th>${e(s)}</th>`).join('')}</tr>`;
-if(HD)document.getElementById('lgd').innerHTML=' · 칸마다 <span class="src">코드</span>SAST <span class="src">실제</span>DAST, <span class="diff">불일치</span>코드 양호인데 실제 발견';
-const WL={...W,ok:'발견 없음'};
-const cellH=c=>`<div><span class="src">${HD&&c.length>3?'코드':''}</span><span class="b b-${c[0]}">${WL[c[0]]}</span><small>${e(c[1])}</small></div>`+(c.length>3?`<div style="margin-top:6px"><span class="src">실제</span><span class="b b-${c[3]}">${WL[c[3]]}</span>${c[6]?'<span class="diff">불일치</span>':''}<small>${e(c[4])}</small></div>`:'');
-const laws=[...new Set(R.diag.map(r=>r.law))];let ri=0;
-const fH=f=>`<div class="ev"><b>${e(f.file)}${f.line?':'+f.line:''}</b> [${e(f.severity)}] ${e(f.rule)} · ${e(f.title)}${f.detail?`<br>${e(f.detail)}`:''}${f.code?`<pre>${e(f.code)}</pre>`:f.evidence?`<pre>${e(f.evidence)}</pre>`:''}</div>`;
-document.querySelector('#diag tbody').innerHTML=laws.map(l=>{const rs=R.diag.filter(r=>r.law===l);
- return `<tr class="ar"><td colspan="${SV.length+1}">${e(l)} <span class="muted">· ${e(rs[0].basis)}</span></td></tr>`+rs.map(r=>{const i=ri++;
- return `<tr><td><button type="button" class="rx" aria-expanded="false" aria-controls="d${i}">${e(r.article)}</button><small>${e(r.title)}</small></td>${r.cells.map(c=>`<td>${cellH(c)}</td>`).join('')}</tr>
- <tr class="dt" id="d${i}" hidden><td colspan="${SV.length+1}"><div class="muted">코드 규칙: ${r.rules.length?r.rules.map(x=>`<code>${e(x)}</code>`).join(' · '):'없음'}${HD?` · 실제 응답 규칙: ${r.drules.length?r.drules.map(x=>`<code>${e(x)}</code>`).join(' · '):'없음'}`:''}</div>
- <div class="dg">${r.cells.map((c,j)=>`<div class="dc"><h4>${e(SV[j])}</h4>${cellH(c)}${c[2].map(fH).join('')}${c.length>3?c[5].map(fH).join(''):''}</div>`).join('')}</div></td></tr>`}).join('')}).join('');
-addEventListener('claude:export',ev=>ev.detail.setRows('#diag',R.diag.map(r=>({법령:r.law,조항:r.article,내용:r.title,...Object.fromEntries(SV.map((s,j)=>{const c=r.cells[j];return[s,WL[c[0]]+' · '+c[1]+(c.length>3?` / 실제 ${WL[c[3]]} · ${c[4]}${c[6]?' (불일치)':''}`:'')]}))}))));
-
-/* 1. SAST: 분류별 항목 × 서비스 */
-const vb=(v,t)=>`<span class="b b-${v}">${W2[v]}</span>${t?`<small>${e(t)}</small>`:''}`;
-const fixH=t=>`<div class="ev"><b>조치</b> ${e(t)}</div>`;
-document.querySelector('#sast thead').innerHTML=`<tr><th style="width:30%">항목</th>${SV.map(s=>`<th>${e(s)}</th>`).join('')}</tr>`;
-let si=0;
-document.querySelector('#sast tbody').innerHTML=[...new Set(R.sast.map(x=>x.cat))].map(c=>`<tr class="ar"><td colspan="${SV.length+1}">${e(c)}</td></tr>`+R.sast.filter(x=>x.cat===c).map(x=>{const i=si++;
- return `<tr><td><button type="button" class="rx" aria-expanded="false" aria-controls="sa${i}">${e(x.name)}</button><small>${e(x.what)}</small></td>${x.cells.map(c=>`<td>${vb(c.v,c.why)}</td>`).join('')}</tr>
- <tr class="dt" id="sa${i}" hidden><td colspan="${SV.length+1}"><div class="kv"><b>점검 내용</b><span>${e(x.what)}</span><b>점검 방법</b><span>${e(x.how)}</span><b>적용 규칙</b><span>${x.rules.map(r=>`<code>${e(r)}</code>`).join(' · ')||'—'}</span></div>
- <div class="dg">${x.cells.map((c,j)=>`<div class="dc"><h4>${e(SV[j])} ${vb(c.v)}</h4><div class="muted">점검 범위: ${e(c.scope)}</div><div class="muted">이렇게 본 이유: ${e(c.why)}</div>${c.hits.map(fH).join('')}${c.more?`<div class="muted">외 ${c.more}건</div>`:''}</div>`).join('')}</div>${fixH(x.fix)}</td></tr>`}).join('')).join('');
-addEventListener('claude:export',ev=>ev.detail.setRows('#sast',R.sast.map(x=>({분류:x.cat,항목:x.name,'점검 방법':x.how,...Object.fromEntries(SV.map((s,j)=>[s,W2[x.cells[j].v]+' · '+x.cells[j].why])),조치:x.fix}))));
-
-/* 2. DAST: 항목 × 동적 진단한 서비스, 근거 = 보낸 요청 · 받은 응답 */
-const DV=Object.keys(DS);
-const note=document.getElementById('dast-note');
-if(!DV.length){note.innerHTML='동적 진단을 하지 않음 — <code>--url 이름=http://주소</code> 로 이미 실행 중인 서비스 주소를 주면 진행 (GET 요청만 보냄)';document.getElementById('dast').closest('.box').hidden=true}
-else{
- note.innerHTML=`기준: KISA 주요정보통신기반시설 웹 취약점 점검 항목 · GET 요청만, 쓰기 요청 · 로그인 시도 안 보냄 · ${DV.map(s=>`${e(s)} ${e(DS[s].url)} 요청 ${DS[s].sent??0}개${DS[s].passive?' (공격 문자열 끔)':''}`).join(' · ')}<span class="b b-bad">위험</span>공격이 통함 · 보호 없음<span class="b b-mid">확인 필요</span>확인 필요<span class="b b-ok">문제없음</span>보낸 요청에서 문제 없음<span class="b b-na">판단 못 함</span>시험 대상 없음 · 연결 실패`;
- const base=DS[DV[0]].items.length?DS[DV[0]].items:(DS[DV.find(s=>DS[s].items.length)]||{items:[]}).items;
- const cellOf=(s,k)=>DS[s].error?{v:'na',why:DS[s].error,reqs:[],hits:[],nreq:0}:DS[s].items.find(x=>x.key===k);
- const rqH=rs=>rs.length?`<table class="rq"><colgroup><col style="width:34%"><col style="width:8%"><col style="width:14%"><col style="width:8%"><col></colgroup><thead><tr><th>보낸 요청</th><th>상태</th><th>형식</th><th>길이</th><th>받은 응답 (헤더 · 본문 앞부분)</th></tr></thead><tbody>${rs.map(r=>`<tr><td><code>${e(r.req)}</code>${Object.keys(r.hdr_sent||{}).length?`<small>${e(Object.entries(r.hdr_sent).map(([k,v])=>k+': '+v).join(' · '))}</small>`:''}</td><td>${r.status||'—'}</td><td class="muted">${e(r.ctype)}</td><td class="muted">${r.len}</td><td class="muted">${e(r.note||'')}${Object.entries(r.headers||{}).map(([k,v])=>`<div><code>${e(k)}: ${e(v.slice(0,140))}</code></div>`).join('')}<div>${e(r.body.slice(0,200))}</div></td></tr>`).join('')}</tbody></table>`:'<div class="muted">보낸 요청 없음</div>';
- document.querySelector('#dast thead').innerHTML=`<tr><th style="width:30%">항목</th>${DV.map(s=>`<th>${e(s)}</th>`).join('')}</tr>`;
- let di=0;
- document.querySelector('#dast tbody').innerHTML=[...new Set(base.map(x=>x.cat))].map(c=>`<tr class="ar"><td colspan="${DV.length+1}">${e(c)}</td></tr>`+base.filter(x=>x.cat===c).map(x=>{const i=di++;
-  return `<tr><td><button type="button" class="rx" aria-expanded="false" aria-controls="da${i}">${e(x.name)}</button>${x.attack?'<span class="atk">공격 문자열</span>':''}<small>${e(x.what)}</small></td>${DV.map(s=>{const c=cellOf(s,x.key);return`<td>${vb(c.v,c.why)}</td>`}).join('')}</tr>
-  <tr class="dt" id="da${i}" hidden><td colspan="${DV.length+1}"><div class="kv"><b>점검 내용</b><span>${e(x.what)}</span><b>점검 방법</b><span>${e(x.how)}</span></div>
-  ${DV.map(s=>{const c=cellOf(s,x.key);return`<div class="dc" style="margin-bottom:10px"><h4>${e(s)} ${vb(c.v)}</h4><div class="muted">이렇게 본 이유: ${e(c.why)}</div>${c.hits.length?`<ul class="muted">${c.hits.map(h=>`<li>${e(h)}</li>`).join('')}</ul>`:''}<h3 class="sub">근거: 보낸 요청 ${c.nreq}개${c.nreq>c.reqs.length?` 중 ${c.reqs.length}개 표시`:''}</h3>${rqH(c.reqs)}</div>`}).join('')}${fixH(x.fix)}</td></tr>`}).join('')).join('');
- addEventListener('claude:export',ev=>ev.detail.setRows('#dast',base.map(x=>({분류:x.cat,항목:x.name,'점검 방법':x.how,...Object.fromEntries(DV.map(s=>{const c=cellOf(s,x.key);return[s,W2[c.v]+' · '+c.why]})),조치:x.fix}))));
-}
-/* 폰 카드 보기에서 칸 이름을 보이게 */
-REP.querySelectorAll('table').forEach(t=>{const hs=[...t.querySelectorAll('thead th')].map(h=>h.textContent);
- t.querySelectorAll('tbody>tr:not(.ar):not(.dt)').forEach(r=>[...r.children].forEach((c,i)=>{if(hs[i])c.dataset.l=hs[i]}))});
+map.onclick=ev=>{const g=ev.target.closest('.nd[data-g]');if(!g)return;AF='전체';AQ=g.dataset.g.toLowerCase();document.getElementById('aq').value=g.dataset.g;af.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.f==='전체'));drawApi();go('api')};
 }
 draw(LIST[0]);
 </script>
