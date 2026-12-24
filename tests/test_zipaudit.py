@@ -170,3 +170,11 @@ def test_http_server_routes_and_auth_gate(tmp_path):
         "        if path in ('/api/save', '/api/delete'):\n            pass\n", encoding="utf-8")
     api = {a["path"]: a["auth"] for a in zipaudit.extract_api(tmp_path)[0]}
     assert api == {"/api/login": "확인 안 됨", "/api/save": "인증 흔적", "/api/delete": "인증 흔적"}
+
+
+def test_empty_path_and_api_route_get_router_prefix(tmp_path):
+    (tmp_path / "r.py").write_text(
+        'router = APIRouter(prefix="/infra")\n@router.get("")\ndef a():\n    pass\n\n'
+        '@router.api_route("/{path:path}", methods=["GET", "POST"])\ndef b(path):\n    pass\n', encoding="utf-8")
+    assert {(a["method"], a["path"]) for a in zipaudit.extract_api(tmp_path)[0]} == {
+        ("GET", "/infra"), ("GET", "/infra/{path:path}"), ("POST", "/infra/{path:path}")}

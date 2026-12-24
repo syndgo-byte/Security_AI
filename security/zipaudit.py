@@ -35,8 +35,8 @@ SEV_RANK = {"critical": 3, "high": 3, "medium": 2, "low": 1}
 
 # 라우트 선언 (정적 추출): FastAPI/Flask · Express · Spring · Django
 ROUTE_RES = [
-    re.compile(r"@(\w+)\.(get|post|put|patch|delete)\(\s*['\"]([^'\"]+)"),                      # FastAPI · Flask 2
-    re.compile(r"@\w+\.route\(\s*['\"]([^'\"]+)['\"](?:.*methods\s*=\s*\[([^\]]*)\])?"),          # Flask
+    re.compile(r"@(\w+)\.(get|post|put|patch|delete)\(\s*['\"]([^'\"]*)"),                      # FastAPI · Flask 2
+    re.compile(r"@(\w+)\.(?:api_)?route\(\s*['\"]([^'\"]+)['\"](?:.*methods\s*=\s*\[([^\]]*)\])?"),  # Flask · FastAPI api_route
     re.compile(r"\b(?:app|router|server)\.(get|post|put|patch|delete)\(\s*['\"`]([^'\"`]+)"),     # Express · Koa
     re.compile(r"@(Get|Post|Put|Patch|Delete|Request)Mapping\(\s*(?:value\s*=\s*)?['\"]([^'\"]*)"),  # Spring
     re.compile(r"\b(?:re_)?path\(\s*r?['\"]([^'\"]*)['\"]\s*,"),                                  # Django urls
@@ -150,10 +150,10 @@ def extract_api(root: Path) -> tuple[list[dict], list[str], dict]:
                     continue
                 g = m.groups()
                 if rx is ROUTE_RES[0]:
-                    meths, path = [g[1]], inc.get(p.stem, "") + pre.get(g[0], "") + g[2]
+                    meths, path = [g[1]], (inc.get(p.stem, "") + pre.get(g[0], "") + g[2]) or "/"
                 elif rx is ROUTE_RES[1]:
-                    meths = re.findall(r"[A-Za-z]+", g[1] or "GET") or ["GET"]
-                    path = g[0]
+                    meths = re.findall(r"[A-Za-z]+", g[2] or "GET") or ["GET"]
+                    path = inc.get(p.stem, "") + pre.get(g[0], "") + g[1]
                 elif rx is ROUTE_RES[4]:
                     meths, path = ["ANY"], "/" + g[0].lstrip("^").rstrip("$")
                 else:
