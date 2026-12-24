@@ -38,7 +38,7 @@ def _page(dom: str, i: int, names: list[str]) -> str:
         raise RuntimeError(f"화면을 그리지 못함: {names[i]}")
     s = m.group(1).replace('id="', f'id="r{i}-').replace('href="#', f'href="#r{i}-')
     s = TAB_RX.sub(lambda t: f'<a role="tab" href="#r{i}-p-{t[1]}">{t[2]}</a>', s)
-    s = re.sub(r'<button type="button" class="rx" data-go="(\w+)">(.*?)</button>', rf'<a href="#r{i}-p-\1">\2</a>', s)
+    s = re.sub(r'<button type="button" class="(rx|go[^"]*)" data-go="(\w+)">(.*?)</button>', rf'<a class="\1" href="#r{i}-p-\2">\3</a>', s, flags=re.S)
     s = re.sub(r'(<section class="tab"[^>]*?) hidden', r"\1", s)
     s = re.sub(r'<a role="tab" href="#r\d+-p-trace">.*?</a>|<section class="tab"[^>]*id="r\d+-p-trace".*?</section>', "", s, flags=re.S)
     s = re.sub(r'<span class="fs">.*?</span>', "", s, count=1, flags=re.S)

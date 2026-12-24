@@ -47,6 +47,17 @@ button.rx{all:unset;cursor:pointer;white-space:nowrap}button.rx::before{content:
 .warn{border:1px solid #4a2624;border-left:4px solid var(--bad);border-radius:10px;background:var(--p);padding:12px 16px;margin:14px 0}
 #svgmap{min-width:1000px;display:block}#svgmap .nd{cursor:default}#svgmap.f .e{stroke-opacity:.15}#svgmap.f .e.hl{stroke-opacity:1;stroke-width:2.2}
 .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--sl);margin:0 0 12px}
+nav.tabs .tg{align-self:center;margin-left:12px;padding:0 4px 0 14px;border-left:1px solid var(--line);font-size:11px;font-weight:600;letter-spacing:.06em;color:#5f646e}
+.crumb{font-size:12px;color:var(--sl);margin:0 0 4px;letter-spacing:.03em}.crumb b{color:var(--acc);font-weight:600}
+.kg{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-bottom:22px}
+.kg>div{background:var(--p);border:1px solid var(--line);border-radius:10px;padding:12px 14px 14px}
+.kg h4{margin:0 0 10px;font-size:12.5px;color:var(--sl);font-weight:600;letter-spacing:.03em}
+.kg .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}
+.kg .go{all:unset;box-sizing:border-box;cursor:pointer;display:block;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;color:var(--ink);text-decoration:none}
+.kg .go:hover{border-color:var(--acc)}.kg .go:focus-visible{outline:2px solid var(--acc)}
+.kg b{display:block;font-size:24px;line-height:1.25}.kg span{display:block;font-size:12px;color:var(--sl)}
+.kg .bad{border-color:#4a2624}.kg .bad b{color:var(--bad)}.kg .mid b{color:var(--mid)}
+thead th{white-space:nowrap}
 @media (max-width:760px){.box table{min-width:720px}.kv{grid-template-columns:1fr}.ex{grid-template-columns:1fr}nav.tabs button{padding:8px 10px}}
 </style>
 </head>
@@ -103,8 +114,11 @@ const STEPS=[['map','① 구조 — API 계통 · 포트',`API ${ALL.length}개 
 if(R.host)STEPS.push(['host','⑧ 서버 부품',`${R.host.os} · 취약 ${R.host.rows.filter(r=>r.status==='취약').length}`]);
 const key=k=>`ck|${R.zip}|${R.when}|${k}`,ckGet=k=>{try{return JSON.parse(localStorage.getItem(key(k))||'{}')}catch{return{}}};
 const ckTxt=k=>{const c=ckGet(k);return c.v==='ok'?bd('ok','맞음'):c.v==='no'?bd('bad','틀림')+(c.memo?` <small>${e(c.memo)}</small>`:''):'<span class="muted">아직 확인 안 함</span>'};
+const KG=[['명세 — 무엇이 있나',[['API (기능 주소)',ALL.length,'','api'],['공격 대상 후보',ALL.filter(a=>a.cand).length,ALL.some(a=>a.cand)?'bad':'','api'],['로그인 확인 없음',ALL.filter(a=>a.no).length,'','api']]],
+ ['진단 — 무엇을 고치나',[['위험 · 먼저 고칠 것',nb,nb?'bad':'','todo'],['확인 필요',TD.length-nb,TD.length-nb?'mid':'','todo'],['실제 접속 점검',HD?'함':'안 함','','chk']]],
+ ['부품 — 가져다 쓴 것',[['라이브러리',SB.length,'','sbom'],['취약 · 확인 필요',SBV,SBV?'mid':'','sbom'],...(R.host?[['서버 패키지 취약',R.host.rows.filter(r=>r.status==='취약').length,R.host.rows.some(r=>r.status==='취약')?'bad':'','host']]:[])]]];
 T.sum=`<h2>요약</h2><p class="lead">${e(R.zip)} · 점검일 ${e(R.when)} · 파일 ${R.files}개${ONE?'':' · 구성 요소 '+SV.map(e).join(', ')} · 점검 도구 ${e(tools.join(' · ')||'기본 규칙만')}${R.offline?' · 폐쇄망 모드(외부 조회 안 함)':''}</p>
-<div class="kpi">${[['API (기능 주소)',ALL.length,''],['위험 — 바로 고칠 것',nb,nb?'bad':''],['확인 필요',TD.length-nb,TD.length-nb?'mid':''],['공격 대상 후보 API',ALL.filter(a=>a.cand).length,ALL.some(a=>a.cand)?'bad':''],['로그인 확인 못 찾은 API',ALL.filter(a=>a.no).length,''],['부품(라이브러리)',SB.length,''],['취약 · 확인 필요 부품',SBV,SBV?'mid':''],['실제 접속 점검',HD?'함':'안 함','']].map(([k,v,c])=>`<div class="${c}"><b>${v}</b><span>${k}</span></div>`).join('')}</div>
+<div class="kg">${KG.map(([g,xs])=>`<div><h4>${g}</h4><div class="row">${xs.map(([k,v,c,t])=>`<button type="button" class="go ${c}" data-go="${t}"><b>${v}</b><span>${k}</span></button>`).join('')}</div></div>`).join('')}</div>
 <h3>단계별 결과 — 위에서부터 차례로 확인</h3>${tbl(['단계','결과','내 확인'],STEPS.map(([t,n,r])=>`<tr><td><button type="button" class="rx" data-go="${t}">${n}</button></td><td>${e(r)}</td><td>${ckTxt(t)}</td></tr>`))}
 <h3>판정 기준</h3>${tbl(['표시','뜻'],[[bd('bad','위험'),'규칙에 걸린 코드가 있고 심각도가 높음, 또는 실제 접속에서 뚫림 — 먼저 고칠 것'],[bd('mid','확인 필요'),'규칙에 걸렸지만 실제로 위험한지는 사람이 봐야 함. 일부러 그렇게 만든 거면 예외로 기록'],[bd('ok','발견 없음'),'해당 규칙으로 찾은 것이 없음. <b>안전하다는 증명은 아님</b>'],[bd('na','판단 못 함'),'점검할 파일이나 자동 규칙이 없어 사람이 확인'],['<span class="m">로그인 확인 못 찾음</span>','기능 주변 코드에서 로그인 · 권한 검사를 못 찾음. 앞단 프록시에서 막고 있으면 실제로는 안전할 수 있음'],['<span class="m">공격 대상 후보</span>','로그인 확인 없이 데이터를 바꾸거나, 관리자용 · 내부용인데 로그인 확인이 없거나, 그 기능 코드에서 문제가 나온 API']].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`))}
 <p class="muted">코드는 읽기만 했습니다 (설치 · 실행 안 함). 실제 접속 점검은 GET 요청만 보냅니다.</p>`;
@@ -135,16 +149,18 @@ T.api=`<h2>API 목록 — 명세</h2><p class="lead">API 번호는 한 번 정�
 <div class="ctl" id="af">${FL.map(f=>`<button type="button" class="btn" data-f="${f}" aria-pressed="${f==='전체'}">${f} ${f==='전체'?ALL.length:f==='공격 대상 후보'?ALL.filter(a=>a.cand).length:ALL.filter(a=>a.kind===f).length}</button>`).join('')}<input type="search" id="aq" placeholder="번호 · 이름 · 주소 · 파일 검색" aria-label="API 검색"></div>
 <div class="box"><table><thead><tr><th>API 번호</th><th>이름</th>${ONE?'':'<th>서비스</th>'}<th>메서드</th><th>주소</th><th>묶음 · 내부 포트</th><th>로그인 확인</th><th>실제 접속</th><th>발견된 문제</th><th>코드 위치</th></tr></thead><tbody id="ab"></tbody></table></div>
 <h3>메서드 명세</h3>${tbl(['메서드','하는 일','API 수','로그인 확인 못 찾음','관리자용 · 내부용'],meth.map(([m,xs])=>`<tr><td><span class="m m-${m}">${m}</span></td><td>${MW[m]}</td><td>${xs.length}</td><td>${xs.filter(a=>a.no).length}</td><td>${xs.filter(a=>a.sc!=='일반').length}</td></tr>`))}`;
-let AF='전체',AQ='';
+let AF='전체',AQ='';const KDC={'관리자용':'bad','내부용':'mid','로그인 필요':'ok','공개':'na'};
 const drawApi=()=>{const xs=ALL.map((a,i)=>[a,i]).filter(([a])=>(AF==='전체'||(AF==='공격 대상 후보'?a.cand:a.kind===AF))&&(!AQ||[a.id,a.name,a.path,a.file].join(' ').toLowerCase().includes(AQ)));
- const cs=ONE?9:10;document.getElementById('ab').innerHTML=xs.map(([a,i])=>`<tr class="${a.cand?'bad':''}"><td><span class="id">${e(a.id||'—')}</span></td><td>${e(a.name||'—')}</td>${sv(a.svc)}<td><span class="m m-${e(a.method)}">${e(a.method)}</span><small>${MW[a.method]||''}</small></td><td><code>${e(a.path)}</code><small>${e(a.kind)}</small></td><td style="white-space:nowrap">${a.gid?`<span class="id">${e(a.gid)}</span> <code>:${a.iport}</code>`:'—'}</td><td>${a.no?bd('mid','못 찾음'):bd('ok','있음')}</td><td>${dastB(a)}</td><td>${why(a)}</td><td><button type="button" class="rx" aria-expanded="false" aria-controls="ac${i}">${e(a.file)}:${a.line}</button></td></tr><tr id="ac${i}" hidden><td colspan="${cs+1}"><pre>${e(a.code)}</pre></td></tr>`).join('')||`<tr><td colspan="${cs+1}" class="muted">조건에 맞는 API 없음</td></tr>`};
+ const cs=ONE?9:10;document.getElementById('ab').innerHTML=xs.map(([a,i])=>`<tr class="${a.cand?'bad':''}"><td><span class="id">${e(a.id||'—')}</span></td><td>${e(a.name||'—')}</td>${sv(a.svc)}<td><span class="m m-${e(a.method)}">${e(a.method)}</span><small>${MW[a.method]||''}</small></td><td><code>${e(a.path)}</code><div>${bd(KDC[a.kind]||'na',a.kind)}</div></td><td style="white-space:nowrap">${a.gid?`<span class="id">${e(a.gid)}</span> <code>:${a.iport}</code>`:'—'}</td><td>${a.no?bd('mid','못 찾음'):bd('ok','있음')}</td><td>${dastB(a)}</td><td>${why(a)}</td><td><button type="button" class="rx" aria-expanded="false" aria-controls="ac${i}">${e(a.file)}:${a.line}</button></td></tr><tr id="ac${i}" hidden><td colspan="${cs+1}"><pre>${e(a.code)}</pre></td></tr>`).join('')||`<tr><td colspan="${cs+1}" class="muted">조건에 맞는 API 없음</td></tr>`};
 
 /* ── 고칠 것 ── */
 const SRC={SAST:'코드 점검',DAST:'실제 접속'};
+const LX=w=>/\.py\b/.test(w)?'py':/\.(m?[jt]sx?|vue|html?)\b/.test(w)?'js':'';
+const exOf=t=>{const xs=t.examples||[],ls=new Set(t.locs.map(l=>LX(l.where)).filter(Boolean)),hit=xs.filter(x=>ls.has(x.lang));return hit.length?hit:xs};
 T.todo=`<h2>고칠 것</h2><p class="lead">${TD.length?`${bd('bad','위험')} ${nb}건 — 먼저 고칠 것 · ${bd('mid','확인 필요')} ${TD.length-nb}건 — 확인하고 일부러 그렇게 만든 거면 예외로 기록`:'점검 범위 안에서 고칠 것을 찾지 못했습니다. 찾지 못했다는 뜻이지 안전하다는 증명은 아닙니다.'}</p>${ck('todo')}
 ${TD.map((t,i)=>`<div class="card ${t.v}"><h4>${bd(t.v)} ${i+1}. ${e(t.name)} <span class="tag">${SRC[t.src]||t.src}</span>${ONE?'':`<span class="tag">${e(t.svc)}</span>`}</h4><div class="muted">${e(t.cat)} · ${e(t.why)}</div>
 <div class="kv"><b>어디에</b><div>${t.locs.map(l=>`<div class="loc"><code>${e(l.where)}</code>${l.tool?` <span class="muted">${e(l.tool)} 도구가 찾음</span><br><small class="muted">도구 원문: ${e(l.what)}</small>`:` <span class="muted">${e(l.what)}</span>`}${l.code?`<pre>${e(l.code)}</pre>`:''}${l.fix?`<div class="muted">이 줄의 조치: ${e(l.fix)}</div>`:''}</div>`).join('')||'<span class="muted">위치 없음 (설정이 없어서 생긴 판정)</span>'}${t.more?`<div class="muted">외 ${t.more}곳 — 점검 내역 탭에서 전체 확인</div>`:''}</div>
-${t.risk?`<b>왜 위험한가</b><span>${e(t.risk)}</span>`:''}${t.ai?`<b>사내 AI 의견</b><span>${bd(t.ai.verdict==='고칠 것'?'bad':'na',t.ai.verdict)} ${e(t.ai.reason)} <small>참고용 · 최종 판단은 사람이</small></span>`:''}<b>고치는 법</b><div>${e(t.fix)}${(t.examples||[]).map(x=>`<div class="ex"><div><span class="bf">고치기 전 (${e(x.lang)})</span><pre>${e(x.before)}</pre></div><div><span class="af">고친 후</span><pre>${e(x.after)}</pre></div></div>`).join('')}</div></div></div>`).join('')}`;
+${t.risk?`<b>왜 위험한가</b><span>${e(t.risk)}</span>`:''}${t.ai?`<b>사내 AI 의견</b><span>${bd(t.ai.verdict==='고칠 것'?'bad':'na',t.ai.verdict)} ${e(t.ai.reason)} <small>참고용 · 최종 판단은 사람이</small></span>`:''}<b>고치는 법</b><div>${e(t.fix)}${exOf(t).map(x=>`<div class="ex"><div><span class="bf">고치기 전 (${e(x.lang)})</span><pre>${e(x.before)}</pre></div><div><span class="af">고친 후</span><pre>${e(x.after)}</pre></div></div>`).join('')}</div></div></div>`).join('')}`;
 
 /* ── 점검 내역: 문제 · 확인 필요만 펼치고, 발견 없음 · 판단 못 함은 접는다 ── */
 const BS={guard:'보호 코드 확인',absent:'위험 패턴 없음'};
@@ -201,11 +217,11 @@ const drawTrace=rows=>{document.getElementById('tr').innerHTML=`<p class="muted"
  rows.map(r=>`<tr class="${V2K[r.v]||''}"><td>${bt(r.v)||'—'}</td><td>${e(r.why)}</td><td><span class="id">${e(r.api)}</span></td><td>${e(r.kd)}</td><td><code>${e(r.addr)}</code></td><td>${e(r.user)}</td><td><code>${e(r.ip)}</code></td><td>${r.n}</td><td>${r.err}</td><td>${r.out.toLocaleString()}</td><td>${e(r.auth)}</td><td class="muted">${e(r.loc)}</td><td class="muted">${e(r.first)}</td><td class="muted">${e(r.last)}</td></tr>`))};
 
 /* ── 탭 그리기 ── */
-const TABS=[['sum','요약',''],['map','API 계통',''],['api','API 목록',ALL.length],['todo','고칠 것',TD.length],['chk','점검 내역',''],['law','법령',LN.bad+LN.mid||''],['sbom','부품(SBOM)',SB.length],...(HO?[['host','서버 부품',HV.length]]:[]),['trace','사고 추적','']];
+const TABS=[['sum','요약','',''],['map','API 계통','','명세'],['api','API 목록',ALL.length,'명세'],['todo','고칠 것',TD.length,'진단'],['chk','점검 내역','','진단'],['law','법령',LN.bad+LN.mid||'','진단'],['sbom','부품(SBOM)',SB.length,'부품'],...(HO?[['host','서버 부품',HV.length,'부품']]:[]),['trace','사고 추적','','운영']];
 if(!TABS.some(t=>t[0]===TAB))TAB='sum';
 document.getElementById('who').textContent=`${nm(R)} · ${R.when}`;
-document.getElementById('tabs').innerHTML=TABS.map(([k,n,c])=>`<button type="button" role="tab" id="t-${k}" aria-controls="p-${k}" aria-selected="${k===TAB}">${n}${c!==''?`<span class="n${(k==='todo'&&nb)||(k==='law'&&LN.bad)||(k==='host'&&HK)?' bad':''}">${c}</span>`:''}</button>`).join('');
-REP.innerHTML=TABS.map(([k])=>`<section class="tab" role="tabpanel" id="p-${k}" aria-labelledby="t-${k}"${k===TAB?'':' hidden'}>${T[k]}</section>`).join('');
+document.getElementById('tabs').innerHTML=TABS.map(([k,n,c,g],i)=>`${g&&g!==TABS[i-1][3]?`<span class="tg" aria-hidden="true">${g}</span>`:''}<button type="button" role="tab" id="t-${k}" aria-controls="p-${k}" aria-selected="${k===TAB}">${n}${c!==''?`<span class="n${(k==='todo'&&nb)||(k==='law'&&LN.bad)||(k==='host'&&HK)?' bad':''}">${c}</span>`:''}</button>`).join('');
+REP.innerHTML=TABS.map(([k,n,c,g])=>`<section class="tab" role="tabpanel" id="p-${k}" aria-labelledby="t-${k}"${k===TAB?'':' hidden'}>${g?`<div class="crumb"><b>${g}</b> › ${n}</div>`:''}${T[k]}</section>`).join('');
 const go=k=>{TAB=k;history.replaceState(null,'','#'+k);document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.id==='t-'+k));REP.querySelectorAll('section.tab').forEach(s=>s.hidden=s.id!=='p-'+k);scrollTo(0,0)};
 document.getElementById('tabs').onclick=ev=>{const b=ev.target.closest('button[role=tab]');if(b)go(b.id.slice(2))};
 REP.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
