@@ -47,11 +47,16 @@ button.rx{all:unset;cursor:pointer;white-space:nowrap}button.rx::before{content:
 .warn{border:1px solid #4a2624;border-left:4px solid var(--bad);border-radius:10px;background:var(--p);padding:12px 16px;margin:14px 0}
 #svgmap{min-width:1000px;display:block}#svgmap .nd{cursor:default}#svgmap.f .e{stroke-opacity:.15}#svgmap.f .e.hl{stroke-opacity:1;stroke-width:2.2}
 .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--sl);margin:0 0 12px}
-nav.tabs .tg{align-self:center;margin-left:12px;padding:0 4px 0 14px;border-left:1px solid var(--line);font-size:11px;font-weight:600;letter-spacing:.06em;color:#5f646e}
-.crumb{font-size:12px;color:var(--sl);margin:0 0 4px;letter-spacing:.03em}.crumb b{color:var(--acc);font-weight:600}
+[data-g]{--g:var(--acc)}[data-g=diag]{--g:#d9b45a}[data-g=part]{--g:#a593d6}[data-g=ops]{--g:#8a9099}
+nav.tabs{gap:6px;align-items:flex-end}
+.tgrp{display:flex;align-items:stretch;border:1px solid var(--line);border-bottom:0;border-top:3px solid var(--g);border-radius:8px 8px 0 0;background:color-mix(in srgb,var(--g) 6%,var(--p))}
+.tgrp .tg{align-self:center;padding:0 2px 0 12px;font-size:11.5px;font-weight:700;letter-spacing:.05em;color:var(--g)}
+.tgrp [role=tab][aria-selected=true]{border-bottom-color:var(--g);background:color-mix(in srgb,var(--g) 16%,transparent);color:var(--ink)}
+section.tab>h2{border-left:4px solid var(--g);padding-left:10px}
+.crumb{display:inline-block;font-size:12px;font-weight:600;color:var(--g);background:color-mix(in srgb,var(--g) 14%,transparent);border-radius:5px;padding:2px 8px;margin:0 0 8px;letter-spacing:.03em}.crumb b{font-weight:700}
 .kg{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-bottom:22px}
-.kg>div{background:var(--p);border:1px solid var(--line);border-radius:10px;padding:12px 14px 14px}
-.kg h4{margin:0 0 10px;font-size:12.5px;color:var(--sl);font-weight:600;letter-spacing:.03em}
+.kg>div{background:var(--p);border:1px solid var(--line);border-top:3px solid var(--g);border-radius:10px;padding:12px 14px 14px}
+.kg h4{margin:0 0 10px;font-size:13px;color:var(--g);font-weight:700;letter-spacing:.03em}
 .kg .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}
 .kg .go{all:unset;box-sizing:border-box;cursor:pointer;display:block;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;color:var(--ink);text-decoration:none}
 .kg .go:hover{border-color:var(--acc)}.kg .go:focus-visible{outline:2px solid var(--acc)}
@@ -118,7 +123,7 @@ const KG=[['명세 — 무엇이 있나',[['API (기능 주소)',ALL.length,'','
  ['진단 — 무엇을 고치나',[['위험 · 먼저 고칠 것',nb,nb?'bad':'','todo'],['확인 필요',TD.length-nb,TD.length-nb?'mid':'','todo'],['실제 접속 점검',HD?'함':'안 함','','chk']]],
  ['부품 — 가져다 쓴 것',[['라이브러리',SB.length,'','sbom'],['취약 · 확인 필요',SBV,SBV?'mid':'','sbom'],...(R.host?[['서버 패키지 취약',R.host.rows.filter(r=>r.status==='취약').length,R.host.rows.some(r=>r.status==='취약')?'bad':'','host']]:[])]]];
 T.sum=`<h2>요약</h2><p class="lead">${e(R.zip)} · 점검일 ${e(R.when)} · 파일 ${R.files}개${ONE?'':' · 구성 요소 '+SV.map(e).join(', ')} · 점검 도구 ${e(tools.join(' · ')||'기본 규칙만')}${R.offline?' · 폐쇄망 모드(외부 조회 안 함)':''}</p>
-<div class="kg">${KG.map(([g,xs])=>`<div><h4>${g}</h4><div class="row">${xs.map(([k,v,c,t])=>`<button type="button" class="go ${c}" data-go="${t}"><b>${v}</b><span>${k}</span></button>`).join('')}</div></div>`).join('')}</div>
+<div class="kg">${KG.map(([g,xs],i)=>`<div data-g="${['spec','diag','part'][i]}"><h4>${g}</h4><div class="row">${xs.map(([k,v,c,t])=>`<button type="button" class="go ${c}" data-go="${t}"><b>${v}</b><span>${k}</span></button>`).join('')}</div></div>`).join('')}</div>
 <h3>단계별 결과 — 위에서부터 차례로 확인</h3>${tbl(['단계','결과','내 확인'],STEPS.map(([t,n,r])=>`<tr><td><button type="button" class="rx" data-go="${t}">${n}</button></td><td>${e(r)}</td><td>${ckTxt(t)}</td></tr>`))}
 <h3>판정 기준</h3>${tbl(['표시','뜻'],[[bd('bad','위험'),'규칙에 걸린 코드가 있고 심각도가 높음, 또는 실제 접속에서 뚫림 — 먼저 고칠 것'],[bd('mid','확인 필요'),'규칙에 걸렸지만 실제로 위험한지는 사람이 봐야 함. 일부러 그렇게 만든 거면 예외로 기록'],[bd('ok','발견 없음'),'해당 규칙으로 찾은 것이 없음. <b>안전하다는 증명은 아님</b>'],[bd('na','판단 못 함'),'점검할 파일이나 자동 규칙이 없어 사람이 확인'],['<span class="m">로그인 확인 못 찾음</span>','기능 주변 코드에서 로그인 · 권한 검사를 못 찾음. 앞단 프록시에서 막고 있으면 실제로는 안전할 수 있음'],['<span class="m">공격 대상 후보</span>','로그인 확인 없이 데이터를 바꾸거나, 관리자용 · 내부용인데 로그인 확인이 없거나, 그 기능 코드에서 문제가 나온 API']].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`))}
 <p class="muted">코드는 읽기만 했습니다 (설치 · 실행 안 함). 실제 접속 점검은 GET 요청만 보냅니다.</p>`;
@@ -220,8 +225,9 @@ const drawTrace=rows=>{document.getElementById('tr').innerHTML=`<p class="muted"
 const TABS=[['sum','요약','',''],['map','API 계통','','명세'],['api','API 목록',ALL.length,'명세'],['todo','고칠 것',TD.length,'진단'],['chk','점검 내역','','진단'],['law','법령',LN.bad+LN.mid||'','진단'],['sbom','부품(SBOM)',SB.length,'부품'],...(HO?[['host','서버 부품',HV.length,'부품']]:[]),['trace','사고 추적','','운영']];
 if(!TABS.some(t=>t[0]===TAB))TAB='sum';
 document.getElementById('who').textContent=`${nm(R)} · ${R.when}`;
-document.getElementById('tabs').innerHTML=TABS.map(([k,n,c,g],i)=>`${g&&g!==TABS[i-1][3]?`<span class="tg" aria-hidden="true">${g}</span>`:''}<button type="button" role="tab" id="t-${k}" aria-controls="p-${k}" aria-selected="${k===TAB}">${n}${c!==''?`<span class="n${(k==='todo'&&nb)||(k==='law'&&LN.bad)||(k==='host'&&HK)?' bad':''}">${c}</span>`:''}</button>`).join('');
-REP.innerHTML=TABS.map(([k,n,c,g])=>`<section class="tab" role="tabpanel" id="p-${k}" aria-labelledby="t-${k}"${k===TAB?'':' hidden'}>${g?`<div class="crumb"><b>${g}</b> › ${n}</div>`:''}${T[k]}</section>`).join('');
+const GK={'':'spec','명세':'spec','진단':'diag','부품':'part','운영':'ops'};
+document.getElementById('tabs').innerHTML=TABS.map(([k,n,c,g],i)=>`${i&&g!==TABS[i-1][3]?'</span>':''}${!i||g!==TABS[i-1][3]?`<span class="tgrp" data-g="${GK[g]}">${g?`<span class="tg" aria-hidden="true">${g}</span>`:''}`:''}<button type="button" role="tab" id="t-${k}" aria-controls="p-${k}" aria-selected="${k===TAB}">${n}${c!==''?`<span class="n${(k==='todo'&&nb)||(k==='law'&&LN.bad)||(k==='host'&&HK)?' bad':''}">${c}</span>`:''}</button>`).join('')+'</span>';
+REP.innerHTML=TABS.map(([k,n,c,g])=>`<section class="tab" role="tabpanel" id="p-${k}" data-g="${GK[g]}" aria-labelledby="t-${k}"${k===TAB?'':' hidden'}>${g?`<div class="crumb"><b>${g}</b> › ${n}</div>`:''}${T[k]}</section>`).join('');
 const go=k=>{TAB=k;history.replaceState(null,'','#'+k);document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.id==='t-'+k));REP.querySelectorAll('section.tab').forEach(s=>s.hidden=s.id!=='p-'+k);scrollTo(0,0)};
 document.getElementById('tabs').onclick=ev=>{const b=ev.target.closest('button[role=tab]');if(b)go(b.id.slice(2))};
 REP.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
