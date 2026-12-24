@@ -71,3 +71,17 @@ def test_inventory_ports_and_unknown(tmp_path):
     assert list(inv["unknown"]) == [5555]
     assert any(a["path"] == "/x" and not a["auth"] for a in inv["services"]["svc"]["api"])
     assert "출처 모름" in inventory.render(inv)
+
+
+def test_inventory_carries_api_ids(tmp_path, monkeypatch):
+    from security import apireg, inventory
+    svc = tmp_path / "svc"
+    svc.mkdir()
+    (svc / "main.py").write_text('from fastapi import FastAPI\napp = FastAPI()\n@app.get("/admin/x")\ndef x(): pass\n'
+                                 '@app.get("/y")\ndef y(): pass\n', encoding="utf-8")
+    monkeypatch.setattr(apireg, "REG", tmp_path / "reg.json")
+    from security.zipaudit import extract_api
+    apireg.assign({"svc": {"api": extract_api(svc)[0][:1], "ports": []}}, apireg.REG)  # /admin/x 만 진단됨
+    api = {a["path"]: a for a in inventory.collect({"svc": svc}, live={})["services"]["svc"]["api"]}
+    assert api["/admin/x"]["id"] == "API-001" and api["/admin/x"]["kind"] == "관리자용" and api["/admin/x"]["iport"] == apireg.PORT_BASE
+    assert api["/y"]["id"] is None and api["/y"]["kind"] == "공개"

@@ -55,6 +55,9 @@ def listening() -> dict[int, list[str]]:
 
 def collect(targets: dict[str, Path], live: dict[int, list[str]] | None = None) -> dict:
     from .zipaudit import extract_api
+    from . import apireg
+    reg = apireg.load(apireg.REG)  # 진단기가 매긴 API 번호(API-001)와 묶음 내부 포트. 아직 진단 안 한 API 는 번호 없음
+    gport = {g["gid"]: g["port"] for g in reg["groups"].values()}
     live = listening() if live is None else live
     svcs, known = {}, set()
     for name, root in targets.items():
@@ -63,8 +66,13 @@ def collect(targets: dict[str, Path], live: dict[int, list[str]] | None = None) 
         for p in ports:
             known.add(p["port"])
             p["live"] = live.get(p["port"])
-        svcs[name] = {"api": [{"method": a["method"], "path": a["path"], "auth": a.get("auth") == "인증 흔적",
-                               "file": a["file"], "line": a["line"]} for a in api],
+        rows = []
+        for a in api:
+            e = reg["apis"].get(f"{name}|{a['method']}|{a['path']}", {})
+            rows.append({"method": a["method"], "path": a["path"], "auth": a.get("auth") == "인증 흔적",
+                         "file": a["file"], "line": a["line"], "kind": apireg.kind(a),
+                         "id": e.get("id"), "gid": e.get("gid"), "iport": gport.get(e.get("gid"))})
+        svcs[name] = {"api": rows,
                       "ports": ports, "outbound": hosts, "langs": langs}
     return {"services": svcs, "unknown": {p: a for p, a in sorted(live.items()) if p not in known and p < 49152}}   # 49152 이상은 OS 임시 포트
 
