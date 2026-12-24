@@ -178,3 +178,50 @@ def test_empty_path_and_api_route_get_router_prefix(tmp_path):
         '@router.api_route("/{path:path}", methods=["GET", "POST"])\ndef b(path):\n    pass\n', encoding="utf-8")
     assert {(a["method"], a["path"]) for a in zipaudit.extract_api(tmp_path)[0]} == {
         ("GET", "/infra"), ("GET", "/infra/{path:path}"), ("POST", "/infra/{path:path}")}
+
+
+def test_dast_filter_and_path_spelling_bypass(tmp_path):
+    import http.server
+    import threading
+    from urllib.parse import unquote
+    from security import dast
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            u = unquote(self.path)
+            if u == "/me":  # 문자열 비교로만 막음 → /me/ 는 열림
+                return self._send(401, b"no")
+            if u.rstrip("/") == "/me":
+                return self._send(200, b'{"me":1}')
+            if u.startswith("/items/"):
+                if "'" in u:  # 필터는 한 번만 풀어서 봄
+                    return self._send(403, b"blocked")
+                if "'" in unquote(u):  # 앱은 한 번 더 풂
+                    return self._send(500, b"sqlite3.OperationalError: syntax error")
+                return self._send(200, b'{"i":1}')
+            if u == "/.git/config":
+                return self._send(200, b"[core]\n\trepositoryformatversion = 0")
+            self._send(404, b"nf")
+
+        def _send(self, code, body):
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        api = [{"method": "GET", "path": "/me", "auth": "인증 흔적", "file": "a.py", "line": 1},
+               {"method": "GET", "path": "/items/{q}", "auth": "확인 안 됨", "file": "a.py", "line": 2}]
+        r = dast.run("svc", f"http://127.0.0.1:{srv.server_port}", api)
+    finally:
+        srv.shutdown()
+    items = {i["key"]: i for i in r["items"]}
+    rules = {f["rule"] for f in r["findings"]}
+    assert items["pathbyp"]["v"] == "bad" and items["evade"]["v"] == "bad" and items["sqli"]["v"] != "bad"
+    assert {"DAST-AUTH-BYPASS", "DAST-FILTER-BYPASS", "WEB-EXPOSED-GIT"} <= rules
+    assert "2중 인코딩" in items["evade"]["why"] and "끝 /" in items["pathbyp"]["why"]

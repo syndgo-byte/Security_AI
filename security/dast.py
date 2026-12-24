@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections import Counter
 
 import re
-from urllib.parse import quote, urljoin, urlsplit
+from urllib.parse import quote, unquote, urljoin, urlsplit
 
 from . import checklist
 from .findings import Finding, Fix
@@ -29,10 +29,29 @@ TRAV = [("..%2F" * 6 + "etc%2Fpasswd", re.compile(r"root:[^:\n]*:0:0:")),
 ADMIN = ["admin", "admin/", "manager", "console", "actuator", "phpmyadmin/", "adminer.php"]
 DIRS = ["static/", "uploads/", "files/", "media/"]
 DOCS = [("docs", "swagger"), ("redoc", "redoc"), ("openapi.json", '"openapi"'), ("swagger-ui.html", "swagger"), ("v3/api-docs", '"openapi"')]
+# 차용: dynamic-immunity (Apache-2.0, github.com/dkssudgo112/dynamic-immunity) immune/drill.py · immune/arena.py
+# 막힌 공격 문자열을 모양만 바꾼 변형. 입력은 원문, 출력은 주소에 넣을 인코딩된 문자열
+EVADE = {"2중 인코딩": lambda p: quote(quote(p, safe=""), safe=""),
+         "대소문자 섞기": lambda p: quote("".join(c.upper() if i % 2 else c.lower() for i, c in enumerate(p)), safe=""),
+         "전각 문자": lambda p: quote("".join(chr(ord(c) + 0xFEE0) if c in "'\"<>/." else c for c in p), safe=""),
+         "공백→/**/": lambda p: quote(re.sub(r"\s+", "/**/", p), safe=""),
+         "....// 겹치기": lambda p: quote(p.replace("../", "....//").replace("..\\", "....\\\\"), safe=""),
+         "%2e 점": lambda p: quote(p, safe="").replace(".", "%2e")}
+# 같은 API 를 다르게 적은 주소. 라우터는 같은 곳으로 보내는데 인증 검사가 문자열 비교면 빠진다
+SPELL = {"끝 /": lambda p: p + "/", "//": lambda p: p[:p.rfind("/")] + "/" + p[p.rfind("/"):],
+         "/%2e/": lambda p: p[:p.rfind("/")] + "/%2e" + p[p.rfind("/"):], "대문자": lambda p: p[:p.rfind("/") + 1] + p[p.rfind("/") + 1:].upper(),
+         ";v=1": lambda p: p + ";v=1", ".json": lambda p: p + ".json",
+         "첫 글자 %인코딩": lambda p: p[:p.rfind("/") + 1] + "%{:02x}".format(ord(p[p.rfind("/") + 1])) + p[p.rfind("/") + 2:] if p[p.rfind("/") + 1:] else p}
+FILTERED = (400, 403, 406, 418, 501)  # WAF · 입력 필터가 흔히 주는 차단 응답
+SENS = [(".git/config", r"\[core\]", "WEB-EXPOSED-GIT"), ("backup.sql", r"(?i)\b(create table|insert into)\b", "DAST-EXPOSED-FILE"),
+        ("db.sql", r"(?i)\b(create table|insert into)\b", "DAST-EXPOSED-FILE"), ("config.php.bak", r"<\?php", "DAST-EXPOSED-FILE"),
+        ("actuator/env", r'"propertySources"', "DAST-EXPOSED-FILE"), ("server-status", r"Apache Server Status", "DAST-EXPOSED-FILE"),
+        ("web.config", r"<configuration", "DAST-EXPOSED-FILE"), (".DS_Store", r"Bud1", "DAST-EXPOSED-FILE")]
 RANK = {"na": 0, "ok": 0, "mid": 1, "bad": 2}
 # DAST 전용 규칙 → 종합(법령) 조항. 조항 이름 · 내용에 이 낱말이 있으면 매핑. WEB-* 는 조항표에 이미 있음.
 DAST_MAP = {"DAST-AUTH-OPEN": ("인증 없는", "부적절한 인가", "불충분한 인가"), "DAST-ERROR-LEAK": ("오류 메시지",),
-            "DAST-SQLI": ("SQL",), "DAST-XSS": ("크로스사이트", "스크립트"), "DAST-TRAV": ("경로 조작",), "DAST-ADMIN": ("관리자",)}
+            "DAST-SQLI": ("SQL",), "DAST-AUTH-BYPASS": ("인증 없는", "부적절한 인가", "불충분한 인가"),
+            "DAST-FILTER-BYPASS": ("SQL", "크로스사이트", "스크립트", "경로 조작"), "DAST-XSS": ("크로스사이트", "스크립트"), "DAST-TRAV": ("경로 조작",), "DAST-ADMIN": ("관리자",)}
 
 
 class Probe:
@@ -50,7 +69,7 @@ class Probe:
         self.n += 1
         try:
             st, h, body, _ = web.fetch(url, headers, follow=False, limit=32768)
-        except OSError as e:
+        except (OSError, ValueError) as e:  # ValueError: 주소에 못 쓰는 글자(http.client.InvalidURL)
             rec["note"] = f"연결 실패: {e}"[:120]
             return rec
         text = body.decode("utf-8", "replace")
@@ -151,6 +170,11 @@ def run(svc: str, base: str, api: list[dict], passive: bool = False) -> dict:
         log("files", rec)
         if rec["status"] == 200 and real(rec["raw"].encode()):
             hit("files", "bad", f"{title}: {path}", rec, rule, sev, title)
+    for path, rx, rule in SENS:
+        rec = pr.get(path)
+        log("files", rec)
+        if rec["status"] == 200 and re.search(rx, rec["raw"][:4000]) and not pr.same_as_fallback(rec):
+            hit("files", "bad", f"중요 파일 노출: /{path}", rec, rule, "high", "중요 파일 노출")
     for d in DIRS:
         rec = pr.get(d)
         log("files", rec)
@@ -188,6 +212,21 @@ def run(svc: str, base: str, api: list[dict], passive: bool = False) -> dict:
         elif a["dast"] == "열림" and "json" in rec["ctype"] and rec["len"] > 2 and not re.search(r"health|status|version|ping|ready|live", a["path"], re.I):
             log("authz", rec)
             hit("authz", "mid", f"{a['path']} — 인증 흔적 없이 JSON {rec['len']}바이트 반환 (공개 API 인지 확인)", rec)
+    # 4-1. 경로 표기 우회: 막힌 API 를 다른 표기로
+    shut = [a for a in gets if a.get("dast") in ("차단", "로그인 이동")][:10]
+    for a in shut:
+        p = fill(a["path"])
+        for name, f in SPELL.items():
+            if (q := f(p)) == p:
+                continue
+            rec = pr.get(q)
+            log("pathbyp", rec)
+            if 200 <= rec["status"] < 300 and not pr.same_as_fallback(rec):
+                hit("pathbyp", "bad", f"{a['path']} 는 {seen[p]['status']} 로 막히는데 '{name}' 표기({q})로 {rec['status']}", rec,
+                    "DAST-AUTH-BYPASS", "critical", "주소 표기만 바꾸면 인증 우회")
+                break
+    if not shut:
+        R["pathbyp"].update(v="na", why="401 · 403 · 로그인 이동으로 막힌 GET API 가 없어 시험 대상 없음")
     if not R["authn"]["reqs"]:
         R["authn"].update(v="na", why="코드에서 인증 흔적이 있는 GET API 를 찾지 못해 시험 대상 없음")
     if not R["authz"]["reqs"]:
@@ -197,17 +236,25 @@ def run(svc: str, base: str, api: list[dict], passive: bool = False) -> dict:
     targets = [a for a in gets if a["dast"] not in ("없음",) and a["status"]][:40]
     var_t = [a for a in targets if VAR.search(a["path"])]
     if passive:
-        for k in ("sqli", "xss", "trav"):
+        for k in ("sqli", "xss", "trav", "evade"):
             R[k].update(v="na", why="--passive 로 공격 문자열 요청을 보내지 않음")
     else:
         # shortcut: 쿼리 이름을 모르니 ?q= 만 넣는다, SAST 에서 함수 인자 이름을 뽑으면 더 정확해짐
-        def tries(payload):
+        def tries(payload, enc=lambda x: quote(x, safe="")):
             for a in var_t:
-                yield a, fill(a["path"], quote(payload, safe=""))
+                yield a, fill(a["path"], enc(payload))
             for a in targets[:20]:
-                yield a, fill(a["path"]) + "?q=" + quote(payload, safe="")
+                yield a, fill(a["path"]) + "?q=" + enc(payload)
+        DET = {"sqli": lambda r: DBERR.search(r["raw"]), "trav": lambda r: any(rx.search(r["raw"]) for _, rx in TRAV),
+               "xss": lambda r: "html" in r["ctype"] and re.search(r"<svg onload=zqx7>", r["raw"], re.I)}
+        blocked = []  # (항목, API, 원문 공격 문자열, 경로 변수 자리인가)
+
+        def note(key, a, p, raw, rec):
+            if rec["status"] in FILTERED and len(blocked) < 12 and (key, a["path"]) not in {(b[0], b[1]["path"]) for b in blocked}:
+                blocked.append((key, a, raw, "?q=" not in p))
         for a, p in tries("1'"):
             rec = pr.get(p)
+            note("sqli", a, p, "1'", rec)
             log("sqli", rec)
             if m := DBERR.search(rec["raw"]):
                 hit("sqli", "bad", f"{a['path']} 에 1' 를 넣자 DB 오류 노출: {m.group(0)}", rec, "DAST-SQLI", "high", "SQL 삽입 가능성 (DB 오류 노출)")
@@ -215,15 +262,30 @@ def run(svc: str, base: str, api: list[dict], passive: bool = False) -> dict:
                 hit("sqli", "mid", f"{a['path']} 에 1' 를 넣자 {rec['status']} 서버 오류 (정상 값은 오류 없음 — 확인 필요)", rec)
         for a, p in tries(XSS_MARK):
             rec = pr.get(p)
+            note("xss", a, p, XSS_MARK, rec)
             log("xss", rec)
             if "html" in rec["ctype"] and "<svg onload=zqx7>" in rec["raw"]:
                 hit("xss", "bad", f"{a['path']} — 넣은 <svg onload=…> 가 HTML 응답에 그대로 나옴", rec, "DAST-XSS", "high", "반사형 XSS")
         for a in var_t:
             for payload, rx in TRAV:
                 rec = pr.get(fill(a["path"], payload))
+                note("trav", a, "", unquote(payload), rec)
                 log("trav", rec)
                 if rx.search(rec["raw"]):
                     hit("trav", "bad", f"{a['path']} 경로 변수로 서버 파일 내용이 나옴", rec, "DAST-TRAV", "critical", "경로 추적 (파일 읽기)")
+        # 5-1. 필터 우회: 막힌 요청만 변형해서 다시
+        for key, a, raw, in_path in blocked:
+            for name, enc in EVADE.items():
+                if enc(raw) == quote(raw, safe=""):
+                    continue
+                rec = pr.get(fill(a["path"], enc(raw)) if in_path else fill(a["path"]) + "?q=" + enc(raw))
+                log("evade", rec)
+                if DET[key](rec):
+                    hit("evade", "bad", f"{a['path']} — 원래 문자열은 막혔는데 '{name}' 변형은 통과 ({key})", rec,
+                        "DAST-FILTER-BYPASS", "high", "입력 필터 우회")
+                    break
+        if not blocked:
+            R["evade"].update(v="na", why="공격 문자열이 400 · 403 등으로 막힌 요청이 없어 변형 시험 안 함 (막히지 않은 건 위 항목에서 판정)")
         if not var_t:
             R["trav"].update(v="na", why="경로 변수가 있는 GET API 가 없어 시험 대상 없음")
         if not targets:
