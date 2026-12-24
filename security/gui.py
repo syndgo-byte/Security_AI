@@ -11,7 +11,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import apireg, offline, report_xlsx as rx, static_export, zipaudit
+from . import apireg, hostpkgs, offline, report_xlsx as rx, static_export, zipaudit
 from .ai import gate
 
 BG, PANEL, LINE, INK, MUTED = "#141517", "#1b1c20", "#2c2e34", "#d9dbe0", "#7d828d"
@@ -36,7 +36,8 @@ def out_dir(src: Path) -> Path:
     return d if d.is_dir() else src.parent
 
 
-def run(src: Path, urls: list[str], passive: bool, say=print, out: Path | None = None, reg: Path = apireg.REG) -> tuple[Path, Path]:
+def run(src: Path, urls: list[str], passive: bool, say=print, out: Path | None = None, reg: Path = apireg.REG,
+        host: Path | None = None) -> tuple[Path, Path]:
     """진단 한 건: 구조 → 정적 → 동적(주소를 줬을 때) → 진단서 HTML + 엑셀. 만든 두 파일 경로."""
     for u in urls:
         gate.check_url(u.split("=", 1)[-1])  # 사설망 주소만
@@ -50,6 +51,9 @@ def run(src: Path, urls: list[str], passive: bool, say=print, out: Path | None =
             say("③ 동적 분석 중 (GET 요청만)…")
             j.dynamic(zipaudit.map_urls(urls, list(j.svcs)), passive)
         r = zipaudit.pack(j, True, reg)
+        if host:
+            say("서버 부품 대조 중 (반입한 취약점 색인)…")
+            r["host"] = hostpkgs.scan(Path(host).read_text(encoding="utf-8", errors="replace"))
         if gate.state().get("open"):
             try:
                 gate.opinions(r["todo"])
@@ -91,6 +95,12 @@ class App:
         ttk.Label(f, text="실행 중인 서비스 주소 (선택 · 사설망만 · 여러 개면 이름=주소 를 띄어 써서)").pack(anchor="w")
         self.url = ttk.Entry(f)
         self.url.pack(fill="x", pady=(4, 6))
+        self.host = None
+        hrow = ttk.Frame(f)
+        hrow.pack(fill="x", pady=(8, 6))
+        ttk.Button(hrow, text="서버 부품 목록 고르기 (선택)", command=self.pick_host).pack(side="left")
+        self.hname = ttk.Label(hrow, text="서버에서 rpm · dpkg 목록을 뽑아 온 파일 (README 참고)", style="Muted.TLabel")
+        self.hname.pack(side="left", padx=8)
         self.passive = tk.BooleanVar(value=True)
         ttk.Checkbutton(f, text="공격 문자열 안 보내기 (서비스 기록에 공격 시도로 안 남음)", variable=self.passive).pack(anchor="w")
         self.go = ttk.Button(f, text="진단 시작 → 진단서 열기", style="Go.TButton", command=self.start, state="disabled")
@@ -107,13 +117,19 @@ class App:
             self.name.configure(text=str(self.src), style="TLabel")
             self.go.configure(state="normal")
 
+    def pick_host(self):
+        p = filedialog.askopenfilename(title="서버 부품 목록 (pkgs.txt)", filetypes=[("text", "*.txt"), ("all", "*.*")])
+        if p:
+            self.host = Path(p)
+            self.hname.configure(text=self.host.name, style="TLabel")
+
     def start(self):
         urls = self.url.get().split()
         self.go.configure(state="disabled")
 
         def work():
             try:
-                html, xlsx = run(Path(self.src or "."), urls, self.passive.get(), self.say)
+                html, xlsx = run(Path(self.src or "."), urls, self.passive.get(), self.say, host=self.host)
                 self.say(f"완료: {html.name} · {xlsx.name} ({html.parent})")
                 if hasattr(os, "startfile"):
                     os.startfile(html)

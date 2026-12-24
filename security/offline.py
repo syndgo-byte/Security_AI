@@ -12,6 +12,7 @@ import hashlib
 import json
 import shutil
 import tempfile
+import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -43,12 +44,13 @@ def index_osv(zpath: Path, eco: str) -> dict[str, list[dict]]:
                 continue
             for aff in v.get("affected") or []:
                 pkg = aff.get("package") or {}
-                if pkg.get("ecosystem") != eco or not pkg.get("name"):
+                pe = pkg.get("ecosystem") or ""
+                if not (pe == eco or pe.startswith(eco + ":")) or not pkg.get("name"):   # 배포판: "Debian" 묶음에 "Debian:12" 등
                     continue
                 idx.setdefault(pkg["name"].lower(), []).append({
                     "id": v["id"], "aliases": (v.get("aliases") or [])[:4], "summary": (v.get("summary") or "")[:200],
                     "severity": v.get("severity") or [], "database_specific": {"severity": (v.get("database_specific") or {}).get("severity", "")},
-                    "affected": [{"package": {"name": pkg["name"]}, "ranges": aff.get("ranges") or [], "versions": aff.get("versions") or []}]})
+                    "affected": [{"package": {"name": pkg["name"], "ecosystem": pe}, "ranges": aff.get("ranges") or [], "versions": aff.get("versions") or []}]})
     return idx
 
 
@@ -69,7 +71,7 @@ def build(out: str, ecos=ECOS, rules: Path | None = None) -> dict:
         stage.mkdir()
         for eco in ecos:
             z = tmp / f"{eco}.zip"
-            _download(OSV_ZIP.format(eco), z)
+            _download(OSV_ZIP.format(urllib.parse.quote(eco)), z)
             with gzip.open(stage / f"osv_{eco}.json.gz", "wt", encoding="utf-8") as f:
                 json.dump(index_osv(z, eco), f, separators=(",", ":"))
             z.unlink()
@@ -122,6 +124,7 @@ def status(data: Path = DATA) -> dict:
             "kev": (data / "kev.json").is_file(), "semgrep_rules": (data / "semgrep-rules").is_dir()}
 
 
+_MIN = object()   # introduced "0": 비교 키 종류(tuple · cmp_to_key)와 무관한 최솟값
 _CACHE: dict[str, dict] = {}
 
 
@@ -134,10 +137,11 @@ def osv_index(eco: str) -> dict | None:
     return _CACHE.get(eco)
 
 
-def affected(vuln: dict, name: str, version: str, vkey) -> bool:
-    """OSV 판정: 나열된 versions 에 있거나, ranges 의 introduced ≤ v < fixed (또는 ≤ last_affected)."""
+def affected(vuln: dict, name: str, version: str, vkey, eco: str | None = None) -> bool:
+    """OSV 판정: 나열된 versions 에 있거나, ranges 의 introduced ≤ v < fixed (또는 ≤ last_affected).
+    eco 를 주면 그 생태계(예: Debian:12) 항목만 본다."""
     for aff in vuln.get("affected") or []:
-        if aff["package"]["name"].lower() != name.lower():
+        if aff["package"]["name"].lower() != name.lower() or eco and aff["package"].get("ecosystem") != eco:
             continue
         if version in aff.get("versions", []):
             return True
@@ -148,11 +152,11 @@ def affected(vuln: dict, name: str, version: str, vkey) -> bool:
             lo = None
             for e in rng.get("events", []):
                 if "introduced" in e:
-                    lo = vkey(e["introduced"]) if e["introduced"] != "0" else ()
+                    lo = vkey(e["introduced"]) if e["introduced"] != "0" else _MIN
                 elif lo is not None and ("fixed" in e or "last_affected" in e):
-                    if "fixed" in e and lo <= v < vkey(e["fixed"]) or "last_affected" in e and lo <= v <= vkey(e["last_affected"]):
+                    if (lo is _MIN or lo <= v) and ("fixed" in e and v < vkey(e["fixed"]) or "last_affected" in e and v <= vkey(e["last_affected"])):
                         return True
                     lo = None
-            if lo is not None and lo <= v:
+            if lo is _MIN or lo is not None and lo <= v:
                 return True
     return False

@@ -376,13 +376,16 @@ def merge(paths: list[str], out: str) -> int:
     return 0
 
 
-def main(zip_path: str, out: str | None, offline: bool, urls: list[str] | None = None, passive: bool = False, ai: bool = False) -> int:
+def main(zip_path: str, out: str | None, offline: bool, urls: list[str] | None = None, passive: bool = False, ai: bool = False, host_pkgs: str | None = None) -> int:
     z = Path(zip_path)
     if not zipfile.is_zipfile(z):
         print(f"zip 파일이 아님: {z}", file=sys.stderr)
         return 2
     try:
         r = audit(z, offline, urls, passive, apireg.REG)
+        if host_pkgs:
+            from . import hostpkgs
+            r["host"] = hostpkgs.scan(Path(host_pkgs).read_text(encoding="utf-8", errors="replace"))
     except ValueError as e:
         print(str(e), file=sys.stderr)
         return 2

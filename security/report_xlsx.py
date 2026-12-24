@@ -198,6 +198,15 @@ def write(job, out: Path, notes: dict[str, str], res: dict | None = None) -> Pat
               ([12] if len(res["services"]) > 1 else []) + [12, 12, 18, 14, 30, 50, 40], 1 if len(res["services"]) > 1 else 0)
         sheet("부품(SBOM)", ["서비스", "판정", "이름", "버전", "종류", "버전 고정", "알려진 취약점", "조치", "위치"],
               [[n, *x] for n, xs in res["sbom"].items() for x in xs], [12, 10, 24, 12, 8, 10, 60, 40, 30], 1)
+        if res.get("host"):
+            h = res["host"]
+            sheet("서버 부품", ["판정", "KEV(실제 공격됨)", "패키지", "설치 버전", "소스 패키지", "커널", "취약점", "고친 버전", "OS · 대조 범위"],
+                  [[r["status"], "예" if any(v["kev"] for v in r["vulns"]) else "", r["name"], r["evr"], r["source"],
+                    {True: "지금 부팅됨", False: "안 쓰는 커널"}.get(r["kernel"], ""),
+                    "\n".join(f"{v['id']} {' '.join(v['cves'][:3])} [{v['sev']}]" for v in r["vulns"][:8]),
+                    " / ".join(dict.fromkeys(v["fixed"] for v in r["vulns"] if v["fixed"])), f"{h['os']} · {', '.join(h['ecos']) or '없음'}"]
+                   for r in h["rows"] if r["status"] != "양호"] + [["메모", "", "", "", "", "", n, "", ""] for n in h["notes"]],
+                  [10, 10, 26, 24, 18, 12, 60, 24, 40], 0)
     out = Path(out)
     wb.save(out)
     return out

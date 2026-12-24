@@ -74,6 +74,7 @@ def main(argv=None) -> int:
     mr.add_argument("html", nargs="+")
     mr.add_argument("-o", "--out", required=True)
     mr.add_argument("--static", action="store_true", help="스크립트 없는 한 파일 (카톡용, 통합 + 페이지별). Edge 필요")
+    za.add_argument("--host-pkgs", help="서버에서 뽑은 OS 패키지 목록 파일 (hostpkgs.COLLECT 형식) → '서버 부품' 탭")
     za.add_argument("--ai", action="store_true", help="사내 AI 통로가 열려 있으면 고칠 것마다 AI 의견을 붙임")
     sub.add_parser("gui", help="[폐쇄망 PC] 진단기 창: 압축 파일 골라 진단 → 진단서 열기 (서버 안 띄움)")
     ag = sub.add_parser("ai-gate", help="사내 AI 통로 열기 · 닫기 · 상태 (평소 닫힘, 열면 정한 시간 뒤 자동으로 닫힘)")
@@ -130,7 +131,7 @@ def main(argv=None) -> int:
         return zipaudit.merge(args.html, args.out)
     if args.cmd == "audit-zip":
         from . import zipaudit
-        return zipaudit.main(args.zip, args.out, args.offline, args.url, args.passive, args.ai)
+        return zipaudit.main(args.zip, args.out, args.offline, args.url, args.passive, args.ai, args.host_pkgs)
     if args.cmd == "gui":
         from . import gui
         return gui.main()

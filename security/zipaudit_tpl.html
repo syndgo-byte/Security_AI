@@ -100,6 +100,7 @@ const STEPS=[['map','① 구조 — API 계통 · 포트',`API ${ALL.length}개 
  ['todo','⑤ 고칠 것',`위험 ${nb} · 확인 필요 ${TD.length-nb}`],
  ['law','⑥ 법령',`위험 ${LN.bad} · 확인 필요 ${LN.mid} · 직접 확인 ${LN.na} · 발견 없음 ${LN.ok}`],
  ['sbom','⑦ 부품(SBOM)',`${SB.length}개 · 위험 · 확인 필요 ${SBV}`]];
+if(R.host)STEPS.push(['host','⑧ 서버 부품',`${R.host.os} · 취약 ${R.host.rows.filter(r=>r.status==='취약').length}`]);
 const key=k=>`ck|${R.zip}|${R.when}|${k}`,ckGet=k=>{try{return JSON.parse(localStorage.getItem(key(k))||'{}')}catch{return{}}};
 const ckTxt=k=>{const c=ckGet(k);return c.v==='ok'?bd('ok','맞음'):c.v==='no'?bd('bad','틀림')+(c.memo?` <small>${e(c.memo)}</small>`:''):'<span class="muted">아직 확인 안 함</span>'};
 T.sum=`<h2>요약</h2><p class="lead">${e(R.zip)} · 점검일 ${e(R.when)} · 파일 ${R.files}개${ONE?'':' · 구성 요소 '+SV.map(e).join(', ')} · 점검 도구 ${e(tools.join(' · ')||'기본 규칙만')}${R.offline?' · 폐쇄망 모드(외부 조회 안 함)':''}</p>
@@ -172,6 +173,15 @@ T.law=`<h2>법령 — 조항마다 지켰는지</h2><p class="lead">개인정보
 T.sbom=`<h2>부품(SBOM) — 가져다 쓴 라이브러리</h2><p class="lead">requirements.txt · package.json 등에 적힌 라이브러리와 버전입니다. 알려진 취약점은 OSV 목록과 맞춰 봅니다${R.offline?' (폐쇄망: 반입한 OSV 목록이 있을 때만)':''}. 버전이 안 정해진 부품은 설치할 때마다 버전이 달라져 판단할 수 없습니다.</p>${ck('sbom')}`+SV.map(s=>{const rs=(R.sbom||{})[s]||[];
  return `${ONE?'':`<h3>${e(s)}</h3>`}${tbl(['판정','이름','버전','종류','버전 고정','알려진 취약점','조치','위치'],rs.map(r=>`<tr class="${V2K[r[0]]||''}"><td>${bt(r[0])||'—'}</td><td><b>${e(r[1])}</b></td><td><code>${e(r[2]||'—')}</code></td><td>${e(r[3])}</td><td>${e(r[4])}</td><td class="muted">${e(r[5])}</td><td>${e(r[6])}</td><td class="muted">${e(r[7])}</td></tr>`))}`}).join('');
 
+/* ── 서버 부품: 담당자가 서버에서 뽑아 온 rpm · dpkg 목록 (R.host 가 있을 때만) ── */
+const HO=R.host,HV=HO?HO.rows.filter(r=>r.status==='취약'):[],HK=HV.filter(r=>r.vulns.some(v=>v.kev)).length;
+const hv=r=>r.vulns.some(v=>v.kev||v.sev==='critical'||v.sev==='high')?'위험':'확인 필요';
+if(HO)T.host=`<h2>서버 부품 — 서버에 깔린 OS 패키지</h2><p class="lead">${e(HO.os)} · 커널 ${e(HO.uname||'모름')} · 대조 범위 ${e(HO.ecos.join(', ')||'없음')}. 반입한 취약점 색인과 버전을 맞춰 봅니다. <b>KEV</b>(실제 공격에 쓰인 취약점)가 먼저 나옵니다. 흐린 줄은 설치만 돼 있고 지금 부팅되지 않은 커널입니다.</p>${ck('host')}
+${HO.notes.map(n=>`<p class="muted">⚠ ${e(n)}</p>`).join('')}<p class="muted">취약 ${HV.length} · KEV ${HK} · 양호 ${HO.rows.filter(r=>r.status==='양호').length} · 조회 안 함 ${HO.rows.filter(r=>r.status==='조회 안 함').length} (패키지 ${HO.rows.length}개)</p>`+
+ tbl(['판정','패키지','설치 버전','취약점','고친 버전','커널'],HV.map(r=>`<tr class="${V2K[hv(r)]}"${r.kernel===false?' style="opacity:.55"':''}><td>${bt(hv(r))}</td><td><b>${e(r.name)}</b>${r.source?`<small>소스 ${e(r.source)}</small>`:''}</td><td><code>${e(r.evr)}</code></td>
+ <td>${r.vulns.slice(0,6).map(v=>`${v.kev?bd('bad','KEV')+' ':''}<code>${e(v.id)}</code> ${e(v.cves.slice(0,2).join(' '))} <span class="muted">${e(v.sev)}</span>`).join('<br>')}${r.vulns.length>6?`<small>외 ${r.vulns.length-6}건</small>`:''}</td>
+ <td><code>${e([...new Set(r.vulns.map(v=>v.fixed).filter(Boolean))].join(' / ')||'—')}</code></td><td class="muted">${r.kernel===true?'지금 부팅됨':r.kernel===false?'안 쓰는 커널':''}</td></tr>`));
+
 /* ── 사고 추적: 앞단 프록시 기록 파일을 이 브라우저 안에서만 읽는다 ── */
 const BYID=Object.fromEntries(Object.values(R.reg||{}).map(x=>[x.id,x])),KIND=Object.fromEntries((R.groups||[]).map(g=>[g.gid,g.kind]));
 const priv=ip=>/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|169\.254\.|::1$|f[cd])/i.test(ip);
@@ -191,10 +201,10 @@ const drawTrace=rows=>{document.getElementById('tr').innerHTML=`<p class="muted"
  rows.map(r=>`<tr class="${V2K[r.v]||''}"><td>${bt(r.v)||'—'}</td><td>${e(r.why)}</td><td><span class="id">${e(r.api)}</span></td><td>${e(r.kd)}</td><td><code>${e(r.addr)}</code></td><td>${e(r.user)}</td><td><code>${e(r.ip)}</code></td><td>${r.n}</td><td>${r.err}</td><td>${r.out.toLocaleString()}</td><td>${e(r.auth)}</td><td class="muted">${e(r.loc)}</td><td class="muted">${e(r.first)}</td><td class="muted">${e(r.last)}</td></tr>`))};
 
 /* ── 탭 그리기 ── */
-const TABS=[['sum','요약',''],['map','API 계통',''],['api','API 목록',ALL.length],['todo','고칠 것',TD.length],['chk','점검 내역',''],['law','법령',LN.bad+LN.mid||''],['sbom','부품(SBOM)',SB.length],['trace','사고 추적','']];
+const TABS=[['sum','요약',''],['map','API 계통',''],['api','API 목록',ALL.length],['todo','고칠 것',TD.length],['chk','점검 내역',''],['law','법령',LN.bad+LN.mid||''],['sbom','부품(SBOM)',SB.length],...(HO?[['host','서버 부품',HV.length]]:[]),['trace','사고 추적','']];
 if(!TABS.some(t=>t[0]===TAB))TAB='sum';
 document.getElementById('who').textContent=`${nm(R)} · ${R.when}`;
-document.getElementById('tabs').innerHTML=TABS.map(([k,n,c])=>`<button type="button" role="tab" id="t-${k}" aria-controls="p-${k}" aria-selected="${k===TAB}">${n}${c!==''?`<span class="n${(k==='todo'&&nb)||(k==='law'&&LN.bad)?' bad':''}">${c}</span>`:''}</button>`).join('');
+document.getElementById('tabs').innerHTML=TABS.map(([k,n,c])=>`<button type="button" role="tab" id="t-${k}" aria-controls="p-${k}" aria-selected="${k===TAB}">${n}${c!==''?`<span class="n${(k==='todo'&&nb)||(k==='law'&&LN.bad)||(k==='host'&&HK)?' bad':''}">${c}</span>`:''}</button>`).join('');
 REP.innerHTML=TABS.map(([k])=>`<section class="tab" role="tabpanel" id="p-${k}" aria-labelledby="t-${k}"${k===TAB?'':' hidden'}>${T[k]}</section>`).join('');
 const go=k=>{TAB=k;history.replaceState(null,'','#'+k);document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.id==='t-'+k));REP.querySelectorAll('section.tab').forEach(s=>s.hidden=s.id!=='p-'+k);scrollTo(0,0)};
 document.getElementById('tabs').onclick=ev=>{const b=ev.target.closest('button[role=tab]');if(b)go(b.id.slice(2))};

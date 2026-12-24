@@ -67,3 +67,20 @@ def test_static_page_no_script_tabs():
     s = se._page(dom, 1, ["a", "b"])
     assert '<a role="tab" href="#r1-p-sum">요약</a>' in s and 'href="#r1-p-api"' in s
     assert "p-trace" not in s and "가</button>" not in s and 'href="#r0-p-sum"' in s  # 사고 추적 · 글자 버튼 빠짐, 대상 링크
+
+
+def test_gui_run_with_host_pkgs(tmp_path, monkeypatch):
+    from security import gui, offline
+    from tests.test_hostpkgs import DEB_TXT, _pack, _v
+    d = tmp_path / "d"
+    d.mkdir()
+    _pack(d, monkeypatch, "Debian", {"openssl": [_v("DSA-1", "Debian:12", "openssl", "3.0.13-1~deb12u1", ["CVE-2024-1"])]}, kev=["CVE-2024-1"])
+    (tmp_path / "pkgs.txt").write_text(DEB_TXT, encoding="utf-8")
+    html, xlsx = gui.run(_src(tmp_path), [], True, say=lambda *_: None, out=tmp_path, reg=tmp_path / "reg.json", host=tmp_path / "pkgs.txt")
+    t = html.read_text(encoding="utf-8")
+    assert '"host"' in t and "DSA-1" in t
+    if 'id="nojs"' in t:  # Edge 로 스크립트를 돌린 판: 서버 부품 탭이 실제로 그려졌나
+        assert 'id="r0-p-host"' in t  # 스크립트가 끝까지 돌아 탭이 실제로 그려졌나
+    ws = openpyxl.load_workbook(xlsx)["서버 부품"]
+    assert ws.cell(2, 3).value == "libssl3" and ws.cell(2, 2).value == "예"
+    offline._CACHE.clear()
