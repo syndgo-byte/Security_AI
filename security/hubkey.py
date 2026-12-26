@@ -6,6 +6,8 @@ import os
 import secrets
 from pathlib import Path
 
+from auth_core import secretfile  # 평문 또는 .dpapi
+
 KEY_FILE = Path(os.getenv("SECURITY_HUB_KEY_FILE", Path.home() / ".config" / "vibe_ops" / "security-hub.key"))
 ALLOWED_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
@@ -14,10 +16,9 @@ def hub_key() -> str:
     env = os.getenv("SECURITY_HUB_KEY", "")
     if env:
         return env
-    if not KEY_FILE.is_file():
-        KEY_FILE.parent.mkdir(parents=True, exist_ok=True)
-        KEY_FILE.write_text(secrets.token_urlsafe(32), encoding="utf-8")
-    return KEY_FILE.read_text(encoding="utf-8").strip()
+    if not secretfile.exists(KEY_FILE):
+        secretfile.write_text(KEY_FILE, secrets.token_urlsafe(32))
+    return secretfile.read_text(KEY_FILE).strip()
 
 
 def host_ok(host: str) -> bool:
